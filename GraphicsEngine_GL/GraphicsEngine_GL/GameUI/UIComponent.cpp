@@ -111,6 +111,7 @@ void UIComponent::CloseDocument()
 {
     if (document)
     {
+        document->Hide();
         document->Close();
         document = nullptr;
     }

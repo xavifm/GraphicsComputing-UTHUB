@@ -29,6 +29,8 @@ public:
 
     Rml::Context* GetContext();
 
+    void UnloadDocuments();
+
 private:
     Rml::Context* context = nullptr;
     std::unique_ptr<RenderInterface_GL3> renderer;

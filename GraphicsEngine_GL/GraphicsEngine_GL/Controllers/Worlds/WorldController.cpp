@@ -164,35 +164,86 @@ update_status WorldController::Update()
     if (!program || !cameraController || !frameBufferController)
         return UPDATE_CONTINUE;
 
+    const double currentTime = glfwGetTime();
+
+    float deltaTime =
+        static_cast<float>(currentTime - lastFrameTime);
+
+    lastFrameTime = currentTime;
+
+    deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
+
     cameraController->Update();
+
     BindView();
 
-    auto renderPass = [&](FrameBufferController* framebuffer,
-                          const Mat4x4& view,
-                          const Mat4x4& projection,
-                          const Vector3D& cameraPosition,
-                          bool renderGameUI)
+    auto renderPass = [&](
+        FrameBufferController* framebuffer,
+        const Mat4x4& view,
+        const Mat4x4& projection,
+        const Vector3D& cameraPosition)
     {
-        if (framebuffer == nullptr)
+        if (!framebuffer)
             return;
 
         framebuffer->Bind();
+
         glViewport(0, 0, 1280, 720);
+
+        // Reset OpenGL state
         glEnable(GL_DEPTH_TEST);
+
+        glDisable(GL_BLEND);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_STENCIL_TEST);
+
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0xFF);
+
         glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        glClear(
+            GL_COLOR_BUFFER_BIT |
+            GL_DEPTH_BUFFER_BIT |
+            GL_STENCIL_BUFFER_BIT
+        );
 
         renderViewMatrix = view;
         renderProjectionMatrix = projection;
 
         program->Use();
-        const GLuint programID = program->GetProgramId();
-        glUniform3f(glGetUniformLocation(programID, "viewPos"),
-                    cameraPosition.x, cameraPosition.y, cameraPosition.z);
-        glUniform1f(glGetUniformLocation(programID, "ambientStrength"), 0.1f);
-        glUniform1f(glGetUniformLocation(programID, "diffuseStrength"), 1.0f);
-        glUniform1f(glGetUniformLocation(programID, "specularStrength"), 0.7f);
-        glUniform1f(glGetUniformLocation(programID, "shininess"), 32.0f);
+
+        const GLuint programID =
+            program->GetProgramId();
+
+        glUniform3f(
+            glGetUniformLocation(programID, "viewPos"),
+            cameraPosition.x,
+            cameraPosition.y,
+            cameraPosition.z
+        );
+
+        glUniform1f(
+            glGetUniformLocation(programID, "ambientStrength"),
+            0.1f
+        );
+
+        glUniform1f(
+            glGetUniformLocation(programID, "diffuseStrength"),
+            1.0f
+        );
+
+        glUniform1f(
+            glGetUniformLocation(programID, "specularStrength"),
+            0.7f
+        );
+
+        glUniform1f(
+            glGetUniformLocation(programID, "shininess"),
+            32.0f
+        );
+
         UpdateLights();
 
         for (GameObject* object : GameObjects)
@@ -200,81 +251,153 @@ update_status WorldController::Update()
             if (!object)
                 continue;
 
+            program->Use();
+
             UpdateMVP(object);
+
             object->Update(0.0f);
+
+            const Mat4x4 translation =
+                Mat4x4::Translate(object->position);
+
+            const Mat4x4 rotationX =
+                Mat4x4::RotateX(
+                    Mathx::ToRadians(object->rotation.x)
+                );
+
+            const Mat4x4 rotationY =
+                Mat4x4::RotateY(
+                    Mathx::ToRadians(object->rotation.y)
+                );
+
+            const Mat4x4 rotationZ =
+                Mat4x4::RotateZ(
+                    Mathx::ToRadians(object->rotation.z)
+                );
 
             if (auto* collider = object->GetComponent<BoxCollider>())
             {
-                const Mat4x4 translation = Mat4x4::Translate(object->position);
-                const Mat4x4 rotationX = Mat4x4::RotateX(Mathx::ToRadians(object->rotation.x));
-                const Mat4x4 rotationY = Mat4x4::RotateY(Mathx::ToRadians(object->rotation.y));
-                const Mat4x4 rotationZ = Mat4x4::RotateZ(Mathx::ToRadians(object->rotation.z));
                 const Mat4x4 scale = Mat4x4::Scale(
-                    Vector3D(collider->width, collider->height, collider->depth));
+                    Vector3D(
+                        collider->width,
+                        collider->height,
+                        collider->depth
+                    )
+                );
+
                 program->Use();
-                DrawMatrix(translation, rotationX, rotationY, rotationZ, scale);
+
+                DrawMatrix(
+                    translation,
+                    rotationX,
+                    rotationY,
+                    rotationZ,
+                    scale
+                );
+
                 collider->Draw();
             }
 
             if (auto* collider = object->GetComponent<SphereCollider>())
             {
-                const Mat4x4 translation = Mat4x4::Translate(object->position);
-                const Mat4x4 rotationX = Mat4x4::RotateX(Mathx::ToRadians(object->rotation.x));
-                const Mat4x4 rotationY = Mat4x4::RotateY(Mathx::ToRadians(object->rotation.y));
-                const Mat4x4 rotationZ = Mat4x4::RotateZ(Mathx::ToRadians(object->rotation.z));
-
                 const Mat4x4 scale = Mat4x4::Scale(
-                    Vector3D(collider->radius, collider->radius, collider->radius));
+                    Vector3D(
+                        collider->radius,
+                        collider->radius,
+                        collider->radius
+                    )
+                );
 
                 program->Use();
-                DrawMatrix(translation, rotationX, rotationY, rotationZ, scale);
+
+                DrawMatrix(
+                    translation,
+                    rotationX,
+                    rotationY,
+                    rotationZ,
+                    scale
+                );
+
                 collider->Draw();
             }
 
             if (auto* collider = object->GetComponent<CapsuleCollider>())
             {
-                const Mat4x4 translation = Mat4x4::Translate(object->position);
-                const Mat4x4 rotationX = Mat4x4::RotateX(Mathx::ToRadians(object->rotation.x));
-                const Mat4x4 rotationY = Mat4x4::RotateY(Mathx::ToRadians(object->rotation.y));
-                const Mat4x4 rotationZ = Mat4x4::RotateZ(Mathx::ToRadians(object->rotation.z));
-
                 const Mat4x4 scale = Mat4x4::Scale(
-                    Vector3D(1.0f, 1.0f, 1.0f));
+                    Vector3D(1.0f, 1.0f, 1.0f)
+                );
 
                 program->Use();
-                DrawMatrix(translation, rotationX, rotationY, rotationZ, scale);
+
+                DrawMatrix(
+                    translation,
+                    rotationX,
+                    rotationY,
+                    rotationZ,
+                    scale
+                );
+
                 collider->Draw();
             }
-        }
-
-        if (renderGameUI && gameUIController != nullptr)
-        {
-            gameUIController->Render();
         }
 
         framebuffer->Unbind();
     };
 
-    renderPass(frameBufferController,
-               cameraController->GetViewMatrix(),
-               cameraController->GetProjMatrix(),
-               cameraController->GetCameraPosition(),
-               false);
+    renderPass(
+        frameBufferController,
+        cameraController->GetViewMatrix(),
+        cameraController->GetProjMatrix(),
+        cameraController->GetCameraPosition()
+    );
 
-    if (targetCamera != nullptr && gameFrameBufferController != nullptr &&
+    if (targetCamera &&
+        targetCamera->cameraController &&
+        gameFrameBufferController &&
         gameFrameBufferController != frameBufferController)
     {
-        renderPass(gameFrameBufferController,
-                   targetCamera->cameraController->GetViewMatrix(),
-                   targetCamera->cameraController->GetProjMatrix(),
-                   targetCamera->cameraController->GetCameraPosition(),
-                   targetCamera->cameraController != nullptr);
+        renderPass(
+            gameFrameBufferController,
+            targetCamera->cameraController->GetViewMatrix(),
+            targetCamera->cameraController->GetProjMatrix(),
+            targetCamera->cameraController->GetCameraPosition()
+        );
+
+        if (gameUIController)
+        {
+            gameFrameBufferController->Bind();
+
+            glViewport(0, 0, 1280, 720);
+
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_SCISSOR_TEST);
+            glDisable(GL_STENCIL_TEST);
+
+            glDepthMask(GL_FALSE);
+
+            glColorMask(
+                GL_TRUE,
+                GL_TRUE,
+                GL_TRUE,
+                GL_TRUE
+            );
+
+            gameUIController->Render();
+
+            // Restore OpenGL state
+            glDepthMask(GL_TRUE);
+
+            glEnable(GL_DEPTH_TEST);
+            glDisable(GL_BLEND);
+            glDisable(GL_SCISSOR_TEST);
+            glDisable(GL_STENCIL_TEST);
+
+            glStencilMask(0xFF);
+
+            gameFrameBufferController->Unbind();
+        }
     }
 
-    const double currentTime = glfwGetTime();
-    float deltaTime = static_cast<float>(currentTime - lastFrameTime);
-    lastFrameTime = currentTime;
-    deltaTime = std::clamp(deltaTime, 0.0f, 0.1f);
     UpdatePhysics(deltaTime);
 
     return UPDATE_CONTINUE;
@@ -315,6 +438,9 @@ void WorldController::DestroyScene()
         delete objectTest;
         objectTest = nullptr;
     }
+
+    if (gameUIController)
+        gameUIController->UnloadDocuments();
 }
 
 void WorldController::SetupShaders()
@@ -507,7 +633,7 @@ bool WorldController::LoadWorld(std::string _fileName)
             Object->parent = FindGameObject(Object->parentName);
         }
 
-        Object->Start();
+        //Object->Start();
 
         if (!success)
             success = true;

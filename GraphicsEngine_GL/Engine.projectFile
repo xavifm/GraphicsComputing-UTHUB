@@ -96,6 +96,12 @@
       "name": "UIComponentA",
       "header": "cmake-build-debug/Assets/UIComponentA.h",
       "source": "cmake-build-debug/Assets/UIComponentA.cpp"
+    },
+    {
+      "class": "bnvvbnvbnbvnvbnvbn",
+      "name": "bnvvbnvbnbvnvbnvbn",
+      "header": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.h",
+      "source": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.cpp"
     }
   ]
 }
