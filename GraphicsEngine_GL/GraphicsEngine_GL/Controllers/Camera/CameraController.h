@@ -6,7 +6,8 @@
 class CameraController : public Controller
 {
 public:
-    CameraController(bool _scene = true);
+    CameraController(bool _scene, InputController *_inputController);
+
     ~CameraController();
 
     bool Init() override;

@@ -6,9 +6,10 @@
     #define M_PI 3.14159265358979323846
 #endif
 
-CameraController::CameraController(bool _scene) : _yaw(-90.0f), _pitch(0.0f)
+CameraController::CameraController(bool _scene, InputController* _inputController) : _yaw(-90.0f), _pitch(0.0f)
 {
     _isScene = _scene;
+    input = _inputController;
 }
 CameraController::~CameraController() {}
 
@@ -30,8 +31,6 @@ bool CameraController::Init()
         static_cast<float>(SCREEN_HEIGHT);
 
     _projMatrix = Perspective(fov, aspect, 0.1f, 100.0f);
-
-    input = new InputController();
 
     return true;
 }

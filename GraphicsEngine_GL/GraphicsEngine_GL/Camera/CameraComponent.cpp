@@ -1,12 +1,11 @@
 #include "Object/GameObject/GameObject.h"
 #include "CameraComponent.h"
 #include "Globals.h"
+#include "WorldController.h"
 
 CameraComponent::CameraComponent()
 {
     frameBufferController = new FrameBufferController(1);
-    cameraController = new CameraController(false);
-    cameraController->Init();
     frameBufferController->Init();
 }
 
@@ -16,6 +15,13 @@ CameraComponent::~CameraComponent()
 
 void CameraComponent::Update()
 {
+    if (GetAttachedGameObject() != nullptr && cameraController != nullptr)
+    {
+        InputController* inputController = GetAttachedGameObject()->worldController->GetInputController();
+        cameraController = new CameraController(false, inputController);
+        cameraController->Init();
+    }
+
     SerializableComponent<CameraComponent>::Update();
 
     Vector3D worldPosition = GetAttachedGameObject()->position;

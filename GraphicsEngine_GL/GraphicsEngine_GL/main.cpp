@@ -7,7 +7,6 @@
 
 #include "Controllers/Window/WindowController.h"
 #include "Controllers/OpenGL/OpenGLController.h"
-#include "Controllers/Input/InputController.h"
 #include "Controllers/Worlds/WorldController.h"
 #include "Controllers/Camera/CameraController.h"
 #include "Controllers/UI/ImguiController.h"
@@ -28,11 +27,14 @@ int main()
     auto* frameBufferController =
         new FrameBufferController(0);
 
-    auto* gameUIController = new GameUIController();
+    auto* inputController = new InputController();
+
+    auto* gameUIController = new GameUIController(inputController);
 
     auto* worldController = new WorldController(
         frameBufferController,
-        gameUIController
+        gameUIController,
+        inputController
     );
 
     auto* imguiController = new ImguiController(

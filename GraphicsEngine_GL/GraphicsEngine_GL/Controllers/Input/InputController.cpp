@@ -28,6 +28,8 @@ update_status InputController::PreUpdate()
     double x, y;
     glfwGetCursorPos(window, &x, &y);
 
+    MousePosition = Vector2D(x, y);
+
     MouseX = static_cast<float>(x);
     MouseY = static_cast<float>(y);
 

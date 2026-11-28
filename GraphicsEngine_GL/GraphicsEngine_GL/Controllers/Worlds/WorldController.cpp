@@ -33,16 +33,18 @@ static std::string ReadTextFile(const std::string& fileName)
     return ss.str();
 }
 
-WorldController::WorldController(FrameBufferController* frameBuffer, GameUIController* gameUI)
+WorldController::WorldController(FrameBufferController* _frameBuffer, GameUIController* _gameUI, InputController* _inputController)
 {
-    frameBufferController = frameBuffer;
-    gameUIController = gameUI;
+    frameBufferController = _frameBuffer;
+    gameUIController = _gameUI;
+    inputController = _inputController;
 }
+
 WorldController::~WorldController() {}
 
 bool WorldController::Init()
 {
-    cameraController = new CameraController();
+    cameraController = new CameraController(true, inputController);
     cameraController->Init();
 
     SetupShaders();

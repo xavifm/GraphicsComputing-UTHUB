@@ -1085,6 +1085,7 @@ update_status ImguiController::PostUpdate()
         if (ImGui::BeginTabItem("Game"))
         {
             ImVec2 viewportSize = ImGui::GetContentRegionAvail();
+
             viewportSize.x = std::max(viewportSize.x, 1.0f);
             viewportSize.y = std::max(viewportSize.y, 1.0f);
 
@@ -1097,11 +1098,34 @@ update_status ImguiController::PostUpdate()
                     (ImTextureID)(intptr_t)gameTexture,
                     viewportSize,
                     ImVec2(0, 1),
-                    ImVec2(1, 0));
+                    ImVec2(1, 0)
+                );
+
+                ImVec2 imageMin = ImGui::GetItemRectMin();
+                ImVec2 imageMax = ImGui::GetItemRectMax();
+
+                if (worldController != nullptr)
+                {
+                    auto* gameUI = worldController->GetGameUIController();
+
+                    if (gameUI)
+                    {
+                        gameUI->SetViewport(
+                            imageMin.x,
+                            imageMin.y,
+                            imageMax.x - imageMin.x,
+                            imageMax.y - imageMin.y
+                        );
+
+                        gameUI->SetViewportHovered(
+                            ImGui::IsItemHovered()
+                        );
+                    }
+                }
             }
             else
             {
-                ImGui::TextDisabled("Game camera no assignada. Crida setGameCamera().");
+                ImGui::TextDisabled("Game camera no assignada.");
             }
 
             ImGui::EndTabItem();

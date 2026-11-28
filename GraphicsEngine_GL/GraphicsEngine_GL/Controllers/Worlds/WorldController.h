@@ -3,7 +3,6 @@
 #include "../../Shader/ShaderProgram.h"
 #include "../../Model/Model.h"
 #include "../../Parameters/Globals.h"
-#include "../Input/InputController.h"
 #include "../Camera/FrameBufferController.h"
 #include "../Camera/CameraController.h"
 #include "../Physics/PhysicsWorld.h"
@@ -35,7 +34,8 @@ struct WorldLights
 class WorldController : public Controller
 {
 public:
-    WorldController(FrameBufferController* frameBuffer, GameUIController* gameUI);
+    WorldController(FrameBufferController *_frameBuffer, GameUIController *_gameUI, InputController *_inputController);
+
     ~WorldController();
 
     bool Init() override;
@@ -65,6 +65,7 @@ public:
 
     PhysicsWorld* GetPhysicsWorld() { return physicsWorld; };
     FrameBufferController* GetGameFrameBufferController() { return gameFrameBufferController; };
+    InputController* GetInputController() { return inputController; };
 
 private:
     void DestroyScene();
@@ -76,6 +77,7 @@ private:
 
     WorldLoader* worldLoader;
     PhysicsWorld* physicsWorld;
+    InputController* inputController;
 
     CameraController* cameraController;
     FrameBufferController* frameBufferController;
