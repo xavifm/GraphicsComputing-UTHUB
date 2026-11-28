@@ -4,6 +4,7 @@
 #include "RmlUi/Core/Context.h"
 #include "RmlUi/Core/Element.h"
 #include "GLFW/glfw3.h"
+#include "RmlUi/Core/ElementDocument.h"
 
 GameUIController::~GameUIController() = default;
 
@@ -160,17 +161,6 @@ void GameUIController::ProcessMouseMove(int x, int y)
         return;
 
     context->ProcessMouseMove(x, y, 0);
-
-    Rml::Element* element = context->GetHoverElement();
-
-    if (element)
-    {
-        std::cout
-            << "[GameUI] Mouse: " << x << ", " << y
-            << " | Tag: " << element->GetTagName()
-            << " | ID: " << element->GetId()
-            << '\n';
-    }
 }
 
 bool GameUIController::CleanUp()
@@ -184,15 +174,42 @@ void GameUIController::Render()
     if (!context || !renderer)
         return;
 
-    GLint fbo = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
-
     context->Update();
 
-    renderer->SetViewport(1280, 720);
+    bool hasVisibleDocuments = false;
+
+    for (int i = 0; i < context->GetNumDocuments(); ++i)
+    {
+        auto* document = context->GetDocument(i);
+
+        if (document && document->IsVisible())
+        {
+            hasVisibleDocuments = true;
+            break;
+        }
+    }
+
+    if (!hasVisibleDocuments)
+        return;
+
+    GLint fbo = 0;
+
+    glGetIntegerv(
+        GL_DRAW_FRAMEBUFFER_BINDING,
+        &fbo
+    );
+
+    Rml::Vector2i dimensions = context->GetDimensions();
+
+    renderer->SetViewport(
+        dimensions.x,
+        dimensions.y
+    );
 
     renderer->BeginFrame();
+
     context->Render();
+
     renderer->EndFrame();
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -210,4 +227,12 @@ void GameUIController::Shutdown()
 Rml::Context* GameUIController::GetContext()
 {
     return context;
+}
+
+void GameUIController::UnloadDocuments()
+{
+    if (!context)
+        return;
+
+    context->UnloadAllDocuments();
 }
