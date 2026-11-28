@@ -20,6 +20,7 @@ public:
     Rml::ElementDocument* document = nullptr;
 
     bool uiVisible = false;
+    bool currentUIVisibility = false;
 
     [[nodiscard]] const char* GetTypeName() const override
     {

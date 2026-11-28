@@ -28,11 +28,15 @@ void UIComponent::Update()
 
     if (currentUIFile != uiFilePath)
         LoadUIFile(uiFilePath);
+
+    if (currentUIVisibility != uiVisible)
+        UpdateUIVisibility(uiVisible);
+
 }
 
 void UIComponent::UpdateUIVisibility(bool visible)
 {
-    uiVisible = visible;
+    currentUIVisibility = visible;
 
     if (!document)
         return;
