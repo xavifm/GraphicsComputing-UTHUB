@@ -2348,7 +2348,9 @@ void ImguiController::DrawAssetBrowser()
                                 {
                                     componentName[0] = '\0';
                                     ImGui::CloseCurrentPopup();
-                                    RestartEngine = true;
+                                    worldController->SaveWorld(g_activeScenePath.string(), true);
+                                    CurrentSceneName = g_activeScenePath.string();
+                                    PerformRestartWithBackup = true;
                                 }
                             }
                         }
@@ -2787,7 +2789,9 @@ void ImguiController::DrawAssetBrowser()
                                         fs::remove(backup, cleanupEc);
                                     }
                                     selectedEntry.clear();
-                                    RestartEngine = true;
+                                    worldController->SaveWorld(g_activeScenePath.string(), true);
+                                    CurrentSceneName = g_activeScenePath.string();
+                                    PerformRestartWithBackup = true;
                                     for (const auto& item : staged)
                                     {
                                         std::error_code cleanupEc;

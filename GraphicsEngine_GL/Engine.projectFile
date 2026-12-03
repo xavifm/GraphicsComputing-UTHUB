@@ -56,24 +56,6 @@
       "source": "cmake-build-debug/Assets/newcomponent.cpp"
     },
     {
-      "class": "caca",
-      "name": "caca",
-      "header": "cmake-build-debug/Assets/caca.h",
-      "source": "cmake-build-debug/Assets/caca.cpp"
-    },
-    {
-      "class": "RigidbodyA",
-      "name": "RigidbodyA",
-      "header": "cmake-build-debug/Assets/RigidbodyA.h",
-      "source": "cmake-build-debug/Assets/RigidbodyA.cpp"
-    },
-    {
-      "class": "BoxColliderA",
-      "name": "BoxColliderA",
-      "header": "cmake-build-debug/Assets/BoxColliderA.h",
-      "source": "cmake-build-debug/Assets/BoxColliderA.cpp"
-    },
-    {
       "class": "cacotaaa",
       "name": "cacotaaa",
       "header": "cmake-build-debug/Assets/cacotaaa.h",
