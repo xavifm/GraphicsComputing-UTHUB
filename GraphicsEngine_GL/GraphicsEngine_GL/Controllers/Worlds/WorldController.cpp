@@ -164,6 +164,11 @@ update_status WorldController::Update()
     if (!program || !cameraController || !frameBufferController)
         return UPDATE_CONTINUE;
 
+    if (!SceneToLoad.empty())
+    {
+        LoadWorld(SceneToLoad, true);
+    }
+
     const double currentTime = glfwGetTime();
 
     float deltaTime =
@@ -606,7 +611,7 @@ void WorldController::ClearPhysicsBodies()
 }
 
 
-bool WorldController::LoadWorld(std::string _fileName)
+bool WorldController::LoadWorld(std::string _fileName, bool _loadingBackup)
 {
     bool success = false;
 
@@ -615,7 +620,7 @@ bool WorldController::LoadWorld(std::string _fileName)
 
     DestroyScene();
 
-    std::vector<GameObject*> objects = worldLoader->GetWorldObjects(_fileName, this);
+    std::vector<GameObject*> objects = worldLoader->GetWorldObjects(_fileName, this, _loadingBackup);
 
     for (auto Object: objects)
     {
@@ -658,9 +663,9 @@ GameObject* WorldController::FindGameObject(std::string _name)
     return query;
 }
 
-bool WorldController::SaveWorld(std::string _fileName)
+bool WorldController::SaveWorld(std::string _fileName, bool _saveBackup)
 {
-    bool success = worldLoader->SaveWorld(GameObjects, _fileName);
+    bool success = worldLoader->SaveWorld(GameObjects, _fileName, _saveBackup);
 
     return success;
 }

@@ -37,6 +37,8 @@ int main()
         inputController
     );
 
+    worldController->SceneToLoad = LastLoadedWorld;
+
     auto* imguiController = new ImguiController(
         windowController,
         frameBufferController,

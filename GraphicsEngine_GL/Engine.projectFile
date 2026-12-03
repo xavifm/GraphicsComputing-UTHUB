@@ -102,6 +102,12 @@
       "name": "bnvvbnvbnbvnvbnvbn",
       "header": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.h",
       "source": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.cpp"
+    },
+    {
+      "class": "DoorLogic",
+      "name": "DoorLogic",
+      "header": "cmake-build-debug/Assets/DoorLogic.h",
+      "source": "cmake-build-debug/Assets/DoorLogic.cpp"
     }
   ]
 }

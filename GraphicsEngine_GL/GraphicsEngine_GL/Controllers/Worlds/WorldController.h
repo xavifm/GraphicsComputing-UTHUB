@@ -53,19 +53,21 @@ public:
     void UpdateLight(int _id, Vector3D _lightPosition, Vector3D _lightColor);
 
     void RemoveLight(int _id);
-    bool LoadWorld(std::string _fileName);
+    bool LoadWorld(std::string _fileName, bool _loadingBackup = false);
 
     GameObject* FindGameObject(std::string _name);
 
     GameUIController* GetGameUIController() { return gameUIController; }
 
-    bool SaveWorld(std::string _fileName);
+    bool SaveWorld(std::string _fileName, bool _saveBackup = false);
 
     std::vector<GameObject*> GameObjects;
 
     PhysicsWorld* GetPhysicsWorld() { return physicsWorld; };
     FrameBufferController* GetGameFrameBufferController() { return gameFrameBufferController; };
     InputController* GetInputController() { return inputController; };
+
+    std::string SceneToLoad;
 
 private:
     void DestroyScene();

@@ -1,5 +1,9 @@
 #include "EngineController.h"
 #include "ImguiController.h"
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <filesystem>
 
 
 EngineController::EngineController(ImguiController* _imguiController)
@@ -29,6 +33,12 @@ update_status EngineController::Update()
             RestartEngine();
             imguiController->RestartEngine = false;
         }
+
+        if (imguiController->PerformRestartWithBackup)
+        {
+            imguiController->PerformRestartWithBackup = false;
+            RestartEngine(imguiController->CurrentSceneName);
+        }
     }
 
     return Controller::Update();
@@ -39,7 +49,7 @@ bool EngineController::CleanUp()
     return Controller::CleanUp();
 }
 
-bool EngineController::RestartEngine()
+bool EngineController::RestartEngine(const std::string& sceneName)
 {
     namespace fs = std::filesystem;
 
@@ -83,6 +93,15 @@ bool EngineController::RestartEngine()
         return false;
     }
 
+    const fs::path registerHeader = projectDir.parent_path() / "GraphicsEngine_GL/Generated/RegisterComponents.h";
+    std::cout << registerHeader;
+
+    if (!SetLastLoadedWorld(registerHeader, sceneName))
+    {
+        std::cerr << "Error guardant LastLoadedWorld\n";
+        return false;
+    }
+
     const char* buildArgs[] = {
         "cmake",
         "--build", build.c_str(),
@@ -109,4 +128,58 @@ bool EngineController::RestartEngine()
 
     std::cerr << "Error reiniciant el motor\n";
     return false;
+}
+
+bool EngineController::SetLastLoadedWorld(
+    const std::filesystem::path& headerPath,
+    const std::string& sceneName)
+{
+    std::ifstream input(headerPath);
+
+    if (!input)
+        return false;
+
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+
+    std::string content = buffer.str();
+
+    input.close();
+
+    const std::string variable = "std::string LastLoadedWorld";
+
+    const size_t start = content.find(variable);
+
+    if (start == std::string::npos)
+        return false;
+
+    size_t end = content.find('\n', start);
+
+    if (end == std::string::npos)
+        end = content.size();
+
+    if (sceneName.find_first_of("\r\n") != std::string::npos)
+        return false;
+
+    std::ostringstream declaration;
+
+    declaration << variable
+                << " = "
+                << std::quoted(sceneName)
+                << ";";
+
+    content.replace(
+        start,
+        end - start,
+        declaration.str());
+
+    std::ofstream output(headerPath, std::ios::trunc);
+
+    if (!output)
+        return false;
+
+    output << content;
+    output.close();
+
+    return static_cast<bool>(output);
 }

@@ -7,8 +7,11 @@
 
 class WorldLoader {
 public:
-    std::vector<GameObject*> GetWorldObjects(std::string _fileName, WorldController* _worldController);
-    bool SaveWorld(std::vector<GameObject*> _objects, std::string _fileName);
+    std::vector<GameObject*> GetWorldObjects(std::string _fileName, WorldController* _worldController, bool _isReloading = false);
+    bool SaveWorld(std::vector<GameObject*> _objects, std::string _fileName, bool _isReloading = false);
+
+private:
+    const std::string BACKUP_EXTENSION = ".mapbck";
 };
 
 

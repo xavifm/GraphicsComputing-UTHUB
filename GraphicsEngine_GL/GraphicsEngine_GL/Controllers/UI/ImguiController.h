@@ -43,6 +43,9 @@ public:
     WorldController* GetWorldController() { return worldController; }
 
     bool RestartEngine;
+    bool PerformRestartWithBackup;
+
+    std::string CurrentSceneName;
 
 private:
     bool contextCreated = false;

@@ -13,7 +13,9 @@ public:
     update_status Update();
     bool CleanUp();
 
-    bool RestartEngine();
+    bool RestartEngine(const std::string& sceneName = "");
+
+    bool SetLastLoadedWorld(const std::filesystem::path &headerPath, const std::string &sceneName);
 
     std::size_t MAX_PATH_LENGTH = 4096;
 

@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.19)
 project(GraphicsEngine_GL LANGUAGES C CXX)
 
@@ -48,7 +47,6 @@ add_subdirectory(
         "${CMAKE_CURRENT_BINARY_DIR}/bullet"
 )
 
-
 # --------------------------------------------------
 # RmlUi
 # --------------------------------------------------
@@ -64,7 +62,6 @@ add_subdirectory(
         "${RMLUI_DIR}"
         "${CMAKE_CURRENT_BINARY_DIR}/rmlui"
 )
-
 
 # --------------------------------------------------
 # Read the projectFile components
@@ -139,9 +136,44 @@ list(REMOVE_DUPLICATES COMPONENT_INCLUDE_DIRS)
 
 file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
+# El header del projecte es la font de LastLoadedWorld.
+set(REGISTER_COMPONENTS_SOURCE_HEADER
+        "${ENGINE_DIR}/Generated/RegisterComponents.h")
+
+if(NOT EXISTS "${REGISTER_COMPONENTS_SOURCE_HEADER}")
+    message(FATAL_ERROR "No existeix: ${REGISTER_COMPONENTS_SOURCE_HEADER}")
+endif()
+
+set_property(DIRECTORY APPEND PROPERTY
+        CMAKE_CONFIGURE_DEPENDS "${REGISTER_COMPONENTS_SOURCE_HEADER}"
+)
+
+file(READ "${REGISTER_COMPONENTS_SOURCE_HEADER}" REGISTER_HEADER_CONTENT)
+
+# Captura el literal C++ complet, incloses cometes i caracters escapats.
+string(REGEX MATCH
+        [[std::string[ \t]+LastLoadedWorld[ \t]*=[ \t]*("(\\.|[^"\\])*")[ \t]*;]]
+        LAST_LOADED_WORLD_MATCH "${REGISTER_HEADER_CONTENT}"
+)
+
+if(LAST_LOADED_WORLD_MATCH STREQUAL "")
+    message(FATAL_ERROR "No s'ha trobat un LastLoadedWorld inicialitzat a ${REGISTER_COMPONENTS_SOURCE_HEADER}")
+endif()
+
+set(LAST_LOADED_WORLD_LITERAL "${CMAKE_MATCH_1}")
+
+# Genera el header de compilacio amb el valor del header original.
 file(CONFIGURE
         OUTPUT "${GENERATED_HEADER}"
-        CONTENT "#pragma once\n\nvoid RegisterProjectComponents();\n"
+        CONTENT [=[
+#pragma once
+
+#include <string>
+
+void RegisterProjectComponents();
+
+inline std::string LastLoadedWorld = @LAST_LOADED_WORLD_LITERAL@;
+]=]
         @ONLY
 )
 
@@ -176,27 +208,9 @@ if(NOT EXISTS "${STB_IMAGE_HEADER}")
     )
 endif()
 
-# Generar una unica implementacio de stb_image
-set(STB_IMAGE_CPP
-        "${GENERATED_DIR}/stb_image_impl.cpp"
-        GraphicsEngine_GL/Controllers/Physics/PhysicsWorld.cpp
-        GraphicsEngine_GL/Controllers/Physics/PhysicsWorld.h
-        GraphicsEngine_GL/Rigidbody/RigidBody.cpp
-        GraphicsEngine_GL/Rigidbody/RigidBody.h
-        GraphicsEngine_GL/BoxCollider/BoxCollider.cpp
-        GraphicsEngine_GL/BoxCollider/BoxCollider.h
-        GraphicsEngine_GL/Camera/CameraComponent.cpp
-        GraphicsEngine_GL/Camera/CameraComponent.h
-        GraphicsEngine_GL/Parameters/Mathx.h
-        GraphicsEngine_GL/SphereCollider/SphereCollider.cpp
-        GraphicsEngine_GL/SphereCollider/SphereCollider.h
-        GraphicsEngine_GL/CapsuleCollider/CapsuleCollider.cpp
-        GraphicsEngine_GL/CapsuleCollider/CapsuleCollider.h
-        GraphicsEngine_GL/GameUI/UIComponent.cpp
-        GraphicsEngine_GL/GameUI/UIComponent.h
-        GraphicsEngine_GL/Controllers/GameUI/GameUIController.cpp
-        GraphicsEngine_GL/Controllers/GameUI/GameUIController.h
-)
+# Generar una unica implementacio de stb_image.
+# Aquesta variable ha de contenir una sola ruta.
+set(STB_IMAGE_CPP "${GENERATED_DIR}/stb_image_impl.cpp")
 
 file(WRITE "${STB_IMAGE_CPP}"
         "#define STB_IMAGE_IMPLEMENTATION\n"
@@ -265,7 +279,6 @@ add_executable(GraphicsEngine_GL
         "${GENERATED_HEADER}"
 )
 
-
 # --------------------------------------------------
 # RmlUi OpenGL 3 Backend
 # --------------------------------------------------
@@ -332,6 +345,6 @@ target_link_libraries(GraphicsEngine_GL PRIVATE
         BulletCollision
         LinearMath
 
-        #RmlUi
+        # RmlUi
         RmlUi::RmlUi
 )

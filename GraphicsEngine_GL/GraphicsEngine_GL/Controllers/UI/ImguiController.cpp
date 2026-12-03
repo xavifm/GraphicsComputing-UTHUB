@@ -632,6 +632,9 @@ bool ImguiController::Init()
 
 update_status ImguiController::PreUpdate()
 {
+    if (!worldController->SceneToLoad.empty())
+        g_activeScenePath = worldController->SceneToLoad;
+
     // Actualitza la pestanya Game quan el WorldController canvia de framebuffer.
     FrameBufferController* currentGameFramebuffer =
         worldController != nullptr ? worldController->GetGameFrameBufferController() : nullptr;
@@ -660,6 +663,9 @@ update_status ImguiController::PostUpdate()
         ImGuiWindowFlags_NoCollapse |
         ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_MenuBar;
+
+    if (!worldController->SceneToLoad.empty())
+        worldController->SceneToLoad = "";
 
     ImGui::Begin("Game Engine Editor", nullptr, editorFlags);
 
@@ -730,6 +736,13 @@ update_status ImguiController::PostUpdate()
             }
 
             ImGui::EndMenu();
+        }
+
+        if (ImGui::Button("Reload C++ Code"))
+        {
+            worldController->SaveWorld(g_activeScenePath.string(), true);
+            CurrentSceneName = g_activeScenePath.string();
+            PerformRestartWithBackup = true;
         }
 
         ImGui::EndMenuBar();
