@@ -41,8 +41,8 @@ public:
 
         if (it == Types().end())
         {
-            throw std::runtime_error(
-                "Not registered component! " + name);
+            std::cout << "Not registered component! " + name;
+            return nullptr;
         }
 
         return it->second(object);

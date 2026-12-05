@@ -56,18 +56,6 @@
       "source": "cmake-build-debug/Assets/newcomponent.cpp"
     },
     {
-      "class": "cacotaaa",
-      "name": "cacotaaa",
-      "header": "cmake-build-debug/Assets/cacotaaa.h",
-      "source": "cmake-build-debug/Assets/cacotaaa.cpp"
-    },
-    {
-      "class": "Camerad",
-      "name": "Camerad",
-      "header": "cmake-build-debug/Assets/Camerad.h",
-      "source": "cmake-build-debug/Assets/Camerad.cpp"
-    },
-    {
       "class": "CameraComponentd",
       "name": "CameraComponentd",
       "header": "cmake-build-debug/Assets/CameraComponentd.h",

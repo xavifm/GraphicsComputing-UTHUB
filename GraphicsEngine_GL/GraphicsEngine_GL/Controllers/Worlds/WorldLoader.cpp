@@ -106,12 +106,15 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, Wor
 
                     Component* component = ComponentRegistry::Create(componentType, *gameObject);
 
-                    component->Load(file);
-
-                    if (!file)
+                    if (component != nullptr)
                     {
-                        throw std::runtime_error(
-                            "Error reading the component: " + componentType);
+                        component->Load(file);
+
+                        if (!file)
+                        {
+                            throw std::runtime_error(
+                                "Error reading the component: " + componentType);
+                        }
                     }
                 }
 
