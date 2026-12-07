@@ -12,11 +12,11 @@
 #include "Model/Model.h"
 
 
-std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, WorldController* _worldController, bool _isReloading)
+std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, WorldController* _worldController, bool _isBackup)
 {
     std::vector<GameObject*> objects;
 
-    if (_isReloading)
+    if (_isBackup)
         _fileName.append(BACKUP_EXTENSION);
 
     std::ifstream file(_fileName);
@@ -138,10 +138,10 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, Wor
 bool WorldLoader::SaveWorld(
     std::vector<GameObject*> _objects,
     std::string _fileName,
-    bool _isReloading
+    bool _isBackup
 )
 {
-    if (_isReloading)
+    if (_isBackup)
         _fileName.append(BACKUP_EXTENSION);
 
     std::ofstream file(_fileName);

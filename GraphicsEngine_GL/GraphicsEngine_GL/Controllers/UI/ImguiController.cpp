@@ -35,6 +35,9 @@ namespace
     // Ruta de l'escena carregada o creada actualment.
     fs::path g_activeScenePath;
 
+    // Ruta original del backup creat en iniciar Play.
+    fs::path g_playBackupScenePath;
+
     // GLFW rep fitxers arrossegats des del gestor de fitxers del sistema.
     struct ExternalFileDrop
     {
@@ -632,7 +635,7 @@ bool ImguiController::Init()
 
 update_status ImguiController::PreUpdate()
 {
-    if (!worldController->SceneToLoad.empty())
+    if (worldController != nullptr && !worldController->SceneToLoad.empty())
         g_activeScenePath = worldController->SceneToLoad;
 
     // Actualitza la pestanya Game quan el WorldController canvia de framebuffer.
@@ -664,16 +667,19 @@ update_status ImguiController::PostUpdate()
         ImGuiWindowFlags_NoBringToFrontOnFocus |
         ImGuiWindowFlags_MenuBar;
 
-    if (!worldController->SceneToLoad.empty())
+    if (worldController != nullptr && !worldController->SceneToLoad.empty())
         worldController->SceneToLoad = "";
 
     ImGui::Begin("Game Engine Editor", nullptr, editorFlags);
 
     if (ImGui::BeginMenuBar())
     {
+        const bool canEditSceneFile = worldController != nullptr &&
+            worldController->SceneStatus == STOPPED;
+
         if (ImGui::BeginMenu("File"))
         {
-            if (ImGui::MenuItem("Reload Scene"))
+            if (ImGui::MenuItem("Reload Scene", nullptr, false, canEditSceneFile))
             {
                 if (worldController != nullptr)
                 {
@@ -704,7 +710,7 @@ update_status ImguiController::PostUpdate()
                 }
             }
 
-            if (ImGui::MenuItem("Save Scene"))
+            if (ImGui::MenuItem("Save Scene", nullptr, false, canEditSceneFile))
             {
                 if (worldController == nullptr || g_activeScenePath.empty())
                 {
@@ -738,11 +744,106 @@ update_status ImguiController::PostUpdate()
             ImGui::EndMenu();
         }
 
+        // El hot reload també utilitza el backup: no el sobreescrivim durant Play.
+        ImGui::BeginDisabled(!canEditSceneFile || g_activeScenePath.empty());
         if (ImGui::Button("Reload C++ Code"))
         {
             worldController->SaveWorld(g_activeScenePath.string(), true);
             CurrentSceneName = g_activeScenePath.string();
             PerformRestartWithBackup = true;
+        }
+        ImGui::EndDisabled();
+
+        if (worldController != nullptr)
+        {
+            auto& status = worldController->SceneStatus;
+
+            // PLAY: només creem el backup en passar de STOPPED a RUNNING.
+            ImGui::BeginDisabled(status == RUNNING ||
+                (status == STOPPED && g_activeScenePath.empty()));
+            if (ImGui::Button("Play"))
+            {
+                if (status == PAUSED)
+                {
+                    status = RUNNING;
+                }
+                else if (status == STOPPED)
+                {
+                    const fs::path scenePath = g_activeScenePath;
+                    try
+                    {
+                        if (worldController->SaveWorld(scenePath.string(), true))
+                        {
+                            g_playBackupScenePath = scenePath;
+                            status = RUNNING;
+                        }
+                        else
+                            std::cerr << "[Scene] Failed to create play backup: "
+                                      << scenePath << '\n';
+                    }
+                    catch (const std::exception& e)
+                    {
+                        std::cerr << "[Scene] Error creating play backup: "
+                                  << e.what() << '\n';
+                    }
+                }
+            }
+            ImGui::EndDisabled();
+
+            // PAUSE: mantenim l'escena actual i el backup original.
+            ImGui::BeginDisabled(status != RUNNING);
+            if (ImGui::Button("Pause"))
+                status = PAUSED;
+            ImGui::EndDisabled();
+
+            // STOP: restaurem el mateix backup que es va crear en iniciar Play.
+            ImGui::BeginDisabled(status == STOPPED || g_playBackupScenePath.empty());
+            if (ImGui::Button("Stop"))
+            {
+                const fs::path scenePath = g_playBackupScenePath;
+                status = PAUSED;
+
+                // LoadWorld pot destruir objectes, components i framebuffers.
+                selectedGameObject = nullptr;
+                g_modelEditorStates.clear();
+                g_uiEditorPaths.clear();
+                SetGameCamera(nullptr);
+
+                try
+                {
+                    if (worldController->LoadWorld(scenePath.string(), true))
+                    {
+                        g_activeScenePath = scenePath;
+                        g_playBackupScenePath.clear();
+                        status = STOPPED;
+                    }
+                    else
+                        std::cerr << "[Scene] Failed to restore play backup: "
+                                  << scenePath << '\n';
+                }
+                catch (const std::exception& e)
+                {
+                    std::cerr << "[Scene] Error restoring play backup: "
+                              << e.what() << '\n';
+                }
+
+                // Refresquem el framebuffer abans de dibuixar la pestanya Game.
+                SetGameCamera(worldController->GetGameFrameBufferController());
+            }
+            ImGui::EndDisabled();
+
+            switch (status)
+            {
+                case STOPPED:
+                    ImGui::TextDisabled("STOPPED");
+                    break;
+                case RUNNING:
+                    ImGui::TextColored(ImVec4(.40f,.85f,.60f,1), "RUNNING");
+                    break;
+                case PAUSED:
+                    ImGui::TextColored(ImVec4(1,.75f,.30f,1), "PAUSED");
+                    break;
+            }
         }
 
         ImGui::EndMenuBar();
@@ -1686,6 +1787,11 @@ void ImguiController::DrawAssetBrowser()
 
     ImGui::SameLine();
 
+    // Canviar d'escena o reiniciar el motor invalidaria el backup de Play.
+    const bool canEditSceneFile = worldController != nullptr &&
+        worldController->SceneStatus == STOPPED;
+    ImGui::BeginDisabled(!canEditSceneFile);
+
     // Create C++ component button
     if (ImGui::Button("+ Component"))
     {
@@ -1701,6 +1807,7 @@ void ImguiController::DrawAssetBrowser()
         sceneName[0] = '\0';
         ImGui::OpenPopup("CreateScene");
     }
+    ImGui::EndDisabled();
 
     ImGui::Separator();
 
@@ -1712,7 +1819,7 @@ void ImguiController::DrawAssetBrowser()
         ImGui::InputText("##SceneName", sceneName, sizeof(sceneName));
         ImGui::TextWrapped("Folder: %s", currentDir.string().c_str());
 
-        if (ImGui::Button("Create Scene"))
+        if (ImGui::Button("Create Scene") && canEditSceneFile)
         {
             std::string name = sceneName;
             // Accept either MyScene or MyScene.sav, but no other extension.
@@ -1848,7 +1955,7 @@ void ImguiController::DrawAssetBrowser()
         ImGui::InputText("##ComponentName", componentName, sizeof(componentName));
         ImGui::TextWrapped("Destination: %s", currentDir.string().c_str());
 
-        if (ImGui::Button("Create Component"))
+        if (ImGui::Button("Create Component") && canEditSceneFile)
         {
             const std::string name = componentName;
             if (!isValidClassName(name))
@@ -2522,7 +2629,11 @@ void ImguiController::DrawAssetBrowser()
                 }
                 else if (extension == ".sav")
                 {
-                    if (worldController != nullptr)
+                    if (worldController != nullptr && !canEditSceneFile)
+                    {
+                        errorMessage = "Stop the scene before loading another scene.";
+                    }
+                    else if (worldController != nullptr)
                     {
                         // Els components de l'escena anterior poden ser destruïts
                         // durant LoadWorld. No conservem punters de l'Inspector.
@@ -2577,7 +2688,7 @@ void ImguiController::DrawAssetBrowser()
                 }
             }
 
-            if (ImGui::MenuItem("Delete"))
+            if (ImGui::MenuItem("Delete", nullptr, false, canEditSceneFile))
             {
                 pendingDelete = path;
             }
@@ -2630,7 +2741,7 @@ void ImguiController::DrawAssetBrowser()
             ImGui::TextUnformatted("Deleting a folder also deletes its contents.");
         }
 
-        if (ImGui::Button("Delete"))
+        if (ImGui::Button("Delete") && canEditSceneFile)
         {
             if (!pendingDelete.empty() &&
                 pendingDelete != rootDir &&
@@ -2846,6 +2957,8 @@ void ImguiController::DrawAssetBrowser()
 bool ImguiController::CleanUp()
 {
     g_modelEditorStates.clear();
+    g_uiEditorPaths.clear();
+    g_playBackupScenePath.clear();
     g_externalFileDrops.clear();
     if (window != nullptr)
     {

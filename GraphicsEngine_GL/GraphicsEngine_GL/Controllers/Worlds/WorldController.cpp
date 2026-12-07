@@ -521,7 +521,7 @@ void WorldController::DrawMatrix(Mat4x4 translation, Mat4x4 rotationX, Mat4x4 ro
 
 void WorldController::UpdatePhysics(float deltaTime)
 {
-    if (!physicsWorld || !physicsWorld->GetWorld())
+    if (!physicsWorld || !physicsWorld->GetWorld() || SceneStatus != RUNNING)
         return;
 
     for (GameObject* object : GameObjects)

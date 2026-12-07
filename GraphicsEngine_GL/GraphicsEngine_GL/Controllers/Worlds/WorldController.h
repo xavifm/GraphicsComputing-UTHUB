@@ -28,6 +28,12 @@ struct WorldLights
     Vector3D lightColor;
 };
 
+enum SCENE_STATUS {
+    STOPPED,
+    RUNNING,
+    PAUSED
+};
+
 //A world hauria d'existir un array de GameObjects, i hauria de cridar el seu update a cada escena (PEX: dibuixo model si el tinc attachat a update), el món s'hauria de carregar per un XML que declari els objectes, o desde la
 //UI en càs de voler construïr i que gravi en xml, opció de save world també en XML
 //Primer provar de carregar harcodejadament GameObjects i que es puguin gestionar en UI
@@ -68,6 +74,8 @@ public:
     InputController* GetInputController() { return inputController; };
 
     std::string SceneToLoad;
+
+    SCENE_STATUS SceneStatus = SCENE_STATUS::STOPPED;
 
 private:
     void DestroyScene();
