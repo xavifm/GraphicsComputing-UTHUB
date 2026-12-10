@@ -1,6 +1,7 @@
 #pragma once
 #include "Parameters/Mathx.h"
 #include "Component/SerializableComponent.h"
+#include "ThirdParty/include/Audio/miniaudio.h"
 
 namespace Assets {
     class AudioListener; //<- name of the class always
