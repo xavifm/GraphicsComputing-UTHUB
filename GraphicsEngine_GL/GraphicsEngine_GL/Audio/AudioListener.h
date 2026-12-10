@@ -1,18 +1,26 @@
 #pragma once
+
 #include "Parameters/Mathx.h"
 #include "Component/SerializableComponent.h"
-#include "ThirdParty/include/Audio/miniaudio.h"
+#include "Audio/miniaudio.h"
+
+class GameObject;
 
 namespace Assets {
-    class AudioListener; //<- name of the class always
+    class AudioListener;
 }
 
-class AudioListener : public SerializableComponent<AudioListener> {
+class AudioListener
+    : public SerializableComponent<AudioListener>
+{
 public:
     AudioListener();
-    ~AudioListener();
+    ~AudioListener() override;
 
-    std::string test;
+    bool listenerEnabled = true;
+
+    void Bind(ma_engine& engine, GameObject& gameObject);
+    void Unbind();
 
     [[nodiscard]] const char* GetTypeName() const override
     {
@@ -34,10 +42,14 @@ public:
     void Update();
 
 private:
+    ma_engine* audioEngine = nullptr;
+    GameObject* owner = nullptr;
+
+    static constexpr ma_uint32 listenerIndex = 0;
+
     template<class Self, class Visitor>
-    //Here you should list all the variables visible to the editor
     static void VisitFields(Self& self, Visitor& visitor)
     {
-        visitor("test", self.test);
+        visitor("Enabled", self.listenerEnabled);
     }
 };

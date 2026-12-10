@@ -5,6 +5,7 @@
 #include "Application.h"
 #include <Generated/RegisterComponents.h>
 
+#include "Audio/AudioController.h"
 #include "Controllers/Window/WindowController.h"
 #include "Controllers/OpenGL/OpenGLController.h"
 #include "Controllers/Worlds/WorldController.h"
@@ -31,10 +32,13 @@ int main()
 
     auto* gameUIController = new GameUIController(inputController);
 
+    auto* audioController = new AudioController();
+
     auto* worldController = new WorldController(
         frameBufferController,
         gameUIController,
-        inputController
+        inputController,
+        audioController
     );
 
     worldController->SceneToLoad = LastLoadedWorld;
@@ -54,6 +58,7 @@ int main()
     App->AddController(worldController);
     App->AddController(imguiController);
     App->AddController(engineController);
+    App->AddController(audioController);
 
     auto& controllers = App->GetControllers();
 

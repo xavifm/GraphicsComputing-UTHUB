@@ -1,18 +1,52 @@
+
 #pragma once
+
+#include <string>
+
 #include "Parameters/Mathx.h"
 #include "Component/SerializableComponent.h"
 #include "ThirdParty/include/Audio/miniaudio.h"
 
 namespace Assets {
-    class AudioSource; //<- name of the class always
+    class AudioSource;
 }
 
-class AudioSource : public SerializableComponent<AudioSource> {
+class AudioSource
+    : public SerializableComponent<AudioSource>
+{
 public:
     AudioSource();
-    ~AudioSource();
+    ~AudioSource() override;
 
-    std::string test;
+    AudioSource(const AudioSource&) = delete;
+    AudioSource& operator=(const AudioSource&) = delete;
+
+    AudioSource(AudioSource&&) = delete;
+    AudioSource& operator=(AudioSource&&) = delete;
+
+    std::string audioPath;
+
+    bool playOnAwake = true;
+    bool loop = false;
+    bool spatialization = true;
+
+    float volume = 1.0f;
+    float pitch = 1.0f;
+
+    float minDistance = 1.0f;
+    float maxDistance = 100.0f;
+    float rolloff = 1.0f;
+
+    bool Play();
+    void Pause();
+    void Stop();
+
+    bool IsPlaying() const;
+
+    void OnScenePaused();
+    void OnSceneStopped();
+
+    void Update();
 
     [[nodiscard]] const char* GetTypeName() const override
     {
@@ -31,14 +65,33 @@ public:
         VisitFields(*this, visitor);
     }
 
-    void Update();
-
 private:
+    ma_sound sound{};
+
+    bool soundInitialized = false;
+    bool awakeHandled = false;
+    bool resumeAfterPause = false;
+
+    std::string attemptedPath;
+
+    bool EnsureLoaded();
+    void Unload();
+    void ApplySettings();
+
     template<class Self, class Visitor>
-    //Here you should list all the variables visible to the editor
     static void VisitFields(Self& self, Visitor& visitor)
     {
-        visitor("test", self.test);
+        visitor("Audio Path", self.audioPath);
+
+        visitor("Play On Awake", self.playOnAwake);
+        visitor("Loop", self.loop);
+        visitor("Spatialization", self.spatialization);
+
+        visitor("Volume", self.volume);
+        visitor("Pitch", self.pitch);
+
+        visitor("Min Distance", self.minDistance);
+        visitor("Max Distance", self.maxDistance);
+        visitor("Rolloff", self.rolloff);
     }
 };
-

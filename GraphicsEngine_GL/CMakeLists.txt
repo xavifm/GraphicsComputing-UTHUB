@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.19)
 project(GraphicsEngine_GL LANGUAGES C CXX)
 
@@ -82,16 +83,21 @@ set_property(DIRECTORY APPEND PROPERTY
 )
 
 file(READ "${PROJECT_FILE}" PROJECT_JSON)
-string(JSON COMPONENT_COUNT LENGTH "${PROJECT_JSON}" components)
+
+string(JSON COMPONENT_COUNT LENGTH
+        "${PROJECT_JSON}" components
+)
 
 set(COMPONENT_SOURCES "")
 set(COMPONENT_HEADERS "")
 set(COMPONENT_INCLUDE_DIRS "")
 
 if(COMPONENT_COUNT GREATER 0)
+
     math(EXPR LAST_COMPONENT "${COMPONENT_COUNT} - 1")
 
     foreach(INDEX RANGE 0 ${LAST_COMPONENT})
+
         string(JSON COMPONENT_HEADER
                 GET "${PROJECT_JSON}" components ${INDEX} header
         )
@@ -113,19 +119,27 @@ if(COMPONENT_COUNT GREATER 0)
         )
 
         if(NOT EXISTS "${HEADER_PATH}")
-            message(FATAL_ERROR "No existeix el header: ${HEADER_PATH}")
+            message(FATAL_ERROR
+                    "No existeix el header: ${HEADER_PATH}"
+            )
         endif()
 
         if(NOT EXISTS "${SOURCE_PATH}")
-            message(FATAL_ERROR "No existeix el source: ${SOURCE_PATH}")
+            message(FATAL_ERROR
+                    "No existeix el source: ${SOURCE_PATH}"
+            )
         endif()
 
-        get_filename_component(HEADER_DIR "${HEADER_PATH}" DIRECTORY)
+        get_filename_component(
+                HEADER_DIR "${HEADER_PATH}" DIRECTORY
+        )
 
         list(APPEND COMPONENT_HEADERS "${HEADER_PATH}")
         list(APPEND COMPONENT_SOURCES "${SOURCE_PATH}")
         list(APPEND COMPONENT_INCLUDE_DIRS "${HEADER_DIR}")
+
     endforeach()
+
 endif()
 
 list(REMOVE_DUPLICATES COMPONENT_INCLUDE_DIRS)
@@ -136,33 +150,40 @@ list(REMOVE_DUPLICATES COMPONENT_INCLUDE_DIRS)
 
 file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
-# El header del projecte es la font de LastLoadedWorld.
 set(REGISTER_COMPONENTS_SOURCE_HEADER
-        "${ENGINE_DIR}/Generated/RegisterComponents.h")
+        "${ENGINE_DIR}/Generated/RegisterComponents.h"
+)
 
 if(NOT EXISTS "${REGISTER_COMPONENTS_SOURCE_HEADER}")
-    message(FATAL_ERROR "No existeix: ${REGISTER_COMPONENTS_SOURCE_HEADER}")
+    message(FATAL_ERROR
+            "No existeix: ${REGISTER_COMPONENTS_SOURCE_HEADER}"
+    )
 endif()
 
 set_property(DIRECTORY APPEND PROPERTY
-        CMAKE_CONFIGURE_DEPENDS "${REGISTER_COMPONENTS_SOURCE_HEADER}"
+        CMAKE_CONFIGURE_DEPENDS
+        "${REGISTER_COMPONENTS_SOURCE_HEADER}"
 )
 
-file(READ "${REGISTER_COMPONENTS_SOURCE_HEADER}" REGISTER_HEADER_CONTENT)
+file(READ
+        "${REGISTER_COMPONENTS_SOURCE_HEADER}"
+        REGISTER_HEADER_CONTENT
+)
 
-# Captura el literal C++ complet, incloses cometes i caracters escapats.
 string(REGEX MATCH
         [[std::string[ \t]+LastLoadedWorld[ \t]*=[ \t]*("(\\.|[^"\\])*")[ \t]*;]]
-        LAST_LOADED_WORLD_MATCH "${REGISTER_HEADER_CONTENT}"
+        LAST_LOADED_WORLD_MATCH
+        "${REGISTER_HEADER_CONTENT}"
 )
 
 if(LAST_LOADED_WORLD_MATCH STREQUAL "")
-    message(FATAL_ERROR "No s'ha trobat un LastLoadedWorld inicialitzat a ${REGISTER_COMPONENTS_SOURCE_HEADER}")
+    message(FATAL_ERROR
+            "No s'ha trobat un LastLoadedWorld inicialitzat a ${REGISTER_COMPONENTS_SOURCE_HEADER}"
+    )
 endif()
 
 set(LAST_LOADED_WORLD_LITERAL "${CMAKE_MATCH_1}")
 
-# Genera el header de compilacio amb el valor del header original.
 file(CONFIGURE
         OUTPUT "${GENERATED_HEADER}"
         CONTENT [=[
@@ -208,18 +229,65 @@ if(NOT EXISTS "${STB_IMAGE_HEADER}")
     )
 endif()
 
-# Generar una unica implementacio de stb_image.
-# Aquesta variable ha de contenir una sola ruta.
-set(STB_IMAGE_CPP "${GENERATED_DIR}/stb_image_impl.cpp"
-        GraphicsEngine_GL/Audio/AudioListener.cpp
-        GraphicsEngine_GL/Audio/AudioListener.h
-        GraphicsEngine_GL/Audio/AudioSource.cpp
-        GraphicsEngine_GL/Audio/AudioSource.h)
+# Only one implementation of stb_image.
+
+set(STB_IMAGE_CPP
+        "${GENERATED_DIR}/stb_image_impl.cpp"
+)
 
 file(WRITE "${STB_IMAGE_CPP}"
         "#define STB_IMAGE_IMPLEMENTATION\n"
         "#include \"ThirdParty/include/Texture/stb_image.h\"\n"
 )
+
+# --------------------------------------------------
+# Miniaudio
+# --------------------------------------------------
+
+set(MINIAUDIO_DIR
+        "${ENGINE_DIR}/ThirdParty/include/Audio"
+)
+
+set(MINIAUDIO_HEADER
+        "${MINIAUDIO_DIR}/miniaudio.h"
+)
+
+set(MINIAUDIO_SOURCE
+        "${MINIAUDIO_DIR}/miniaudio.c"
+)
+
+if(NOT EXISTS "${MINIAUDIO_HEADER}")
+    message(FATAL_ERROR
+            "No existeix miniaudio.h a: ${MINIAUDIO_HEADER}"
+    )
+endif()
+
+if(NOT EXISTS "${MINIAUDIO_SOURCE}")
+    message(FATAL_ERROR
+            "No existeix miniaudio.c a: ${MINIAUDIO_SOURCE}"
+    )
+endif()
+
+add_library(miniaudio STATIC
+        "${MINIAUDIO_SOURCE}"
+        "${MINIAUDIO_HEADER}"
+)
+
+target_include_directories(miniaudio PUBLIC
+        "${MINIAUDIO_DIR}"
+)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+
+    find_package(Threads REQUIRED)
+
+    target_link_libraries(miniaudio PUBLIC
+            Threads::Threads
+            ${CMAKE_DL_LIBS}
+            m
+    )
+
+endif()
 
 # --------------------------------------------------
 # Engine sources
@@ -229,13 +297,18 @@ file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
         "${ENGINE_DIR}/*.cpp"
 )
 
-# Excloure dependencies externes
+# Exclude external dependencies.
+
 list(FILTER SRC_FILES EXCLUDE REGEX "/ThirdParty/")
 
-# Evitar duplicats del codi generat
-list(FILTER SRC_FILES EXCLUDE REGEX "/RegisterComponents\\.cpp$")
+# Avoid duplicated generated code.
 
-# Components definits al projectFile
+list(FILTER SRC_FILES EXCLUDE REGEX
+        "/RegisterComponents\\.cpp$"
+)
+
+# Components defined in the projectFile.
+
 list(APPEND SRC_FILES ${COMPONENT_SOURCES})
 list(REMOVE_DUPLICATES SRC_FILES)
 
@@ -270,6 +343,7 @@ target_link_libraries(imgui PUBLIC
 # --------------------------------------------------
 
 add_executable(GraphicsEngine_GL
+
         ${SRC_FILES}
 
         # OpenGL
@@ -313,7 +387,12 @@ target_compile_definitions(GraphicsEngine_GL PRIVATE
         RMLUI_GL3_CUSTOM_LOADER=<glad/glad.h>
 )
 
+# --------------------------------------------------
+# Include directories
+# --------------------------------------------------
+
 target_include_directories(GraphicsEngine_GL BEFORE PRIVATE
+
         "${CMAKE_CURRENT_BINARY_DIR}"
         "${GENERATED_DIR}"
         "${PROJECT_DIR}"
@@ -328,6 +407,9 @@ target_include_directories(GraphicsEngine_GL BEFORE PRIVATE
         "${ENGINE_DIR}/Controllers/UI"
         "${ENGINE_DIR}/Controllers/Window"
         "${ENGINE_DIR}/Controllers/Worlds"
+        "${ENGINE_DIR}/Controllers/Audio"
+
+        "${ENGINE_DIR}/Audio"
         "${ENGINE_DIR}/Mesh"
         "${ENGINE_DIR}/Parameters"
         "${ENGINE_DIR}/Shader"
@@ -338,11 +420,22 @@ target_include_directories(GraphicsEngine_GL BEFORE PRIVATE
         "${BULLET_DIR}/src"
 )
 
+# --------------------------------------------------
+# Link libraries
+# --------------------------------------------------
+
 target_link_libraries(GraphicsEngine_GL PRIVATE
+
+        # OpenGL
         OpenGL::GL
         glfw
         ${CMAKE_DL_LIBS}
+
+        # Editor
         imgui
+
+        # Audio
+        miniaudio
 
         # Bullet Physics
         BulletDynamics
@@ -352,3 +445,17 @@ target_link_libraries(GraphicsEngine_GL PRIVATE
         # RmlUi
         RmlUi::RmlUi
 )
+
+# --------------------------------------------------
+# Build information
+# --------------------------------------------------
+
+message(STATUS "--------------------------------------")
+message(STATUS "GraphicsEngine_GL")
+message(STATUS "Platform: ${CMAKE_SYSTEM_NAME}")
+message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
+message(STATUS "Miniaudio: ENABLED")
+message(STATUS "Bullet Physics: ENABLED")
+message(STATUS "RmlUi: ENABLED")
+message(STATUS "ImGui: ENABLED")
+message(STATUS "--------------------------------------")

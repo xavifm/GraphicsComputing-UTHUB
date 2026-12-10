@@ -1,5 +1,6 @@
 #include "GameObject.h"
 
+#include "AudioSource.h"
 #include "BoxCollider.h"
 #include "CapsuleCollider.h"
 #include "Light.h"
@@ -29,7 +30,8 @@ void GameObject::Update(float _deltaTime)
                 dynamic_cast<CapsuleCollider*>(component) ||
                 dynamic_cast<BoxCollider*>(component) ||
                 dynamic_cast<SphereCollider*>(component) ||
-                dynamic_cast<UIComponent*>(component))
+                dynamic_cast<UIComponent*>(component) ||
+                dynamic_cast<AudioSource*>(component))
                 component->Update();
 
             continue;
@@ -42,9 +44,4 @@ void GameObject::Update(float _deltaTime)
 void GameObject::Destroy()
 {
     Object::Destroy();
-
-    for (auto& component : GetFullComponentsList())
-    {
-        component->Destroy();
-    }
 }

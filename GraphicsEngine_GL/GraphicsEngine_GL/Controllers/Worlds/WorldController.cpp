@@ -33,11 +33,12 @@ static std::string ReadTextFile(const std::string& fileName)
     return ss.str();
 }
 
-WorldController::WorldController(FrameBufferController* _frameBuffer, GameUIController* _gameUI, InputController* _inputController)
+WorldController::WorldController(FrameBufferController* _frameBuffer, GameUIController* _gameUI, InputController* _inputController, AudioController* _audioController)
 {
     frameBufferController = _frameBuffer;
     gameUIController = _gameUI;
     inputController = _inputController;
+    audioController = _audioController;
 }
 
 WorldController::~WorldController() {}

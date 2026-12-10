@@ -8,6 +8,7 @@
 #include "../Physics/PhysicsWorld.h"
 #include <memory>
 
+#include "Audio/AudioController.h"
 #include "Camera/CameraComponent.h"
 #include "GameUI/GameUIController.h"
 
@@ -40,7 +41,7 @@ enum SCENE_STATUS {
 class WorldController : public Controller
 {
 public:
-    WorldController(FrameBufferController *_frameBuffer, GameUIController *_gameUI, InputController *_inputController);
+    WorldController(FrameBufferController *_frameBuffer, GameUIController *_gameUI, InputController *_inputController, AudioController* _audioController);
 
     ~WorldController();
 
@@ -72,6 +73,7 @@ public:
     PhysicsWorld* GetPhysicsWorld() { return physicsWorld; };
     FrameBufferController* GetGameFrameBufferController() { return gameFrameBufferController; };
     InputController* GetInputController() { return inputController; };
+    AudioController* GetAudioController() { return audioController; };
 
     std::string SceneToLoad;
 
@@ -88,6 +90,7 @@ private:
     WorldLoader* worldLoader;
     PhysicsWorld* physicsWorld;
     InputController* inputController;
+    AudioController* audioController;
 
     CameraController* cameraController;
     FrameBufferController* frameBufferController;

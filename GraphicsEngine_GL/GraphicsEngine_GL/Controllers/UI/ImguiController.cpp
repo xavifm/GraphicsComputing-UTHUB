@@ -28,6 +28,7 @@
 #include "Controllers/Window/WindowController.h"
 #include "Model/Model.h"
 #include "GameUI/UIComponent.h"
+#include "Audio/AudioSource.h"
 #include "Object/GameObject/GameObject.h"
 
 namespace
@@ -131,6 +132,7 @@ namespace
             [](unsigned char c){return static_cast<char>(std::tolower(c));});
         if (ext==".png" || ext==".jpg" || ext==".jpeg" || ext==".bmp" || ext==".dds" || ext==".tga") return IM_COL32(107,208,165,255);
         if (ext==".obj" || ext==".fbx" || ext==".gltf" || ext==".glb" || ext==".dae" || ext==".stl" || ext==".3ds") return IM_COL32(130,170,255,255);
+        if (ext==".mp3" || ext==".wav" || ext==".flac") return IM_COL32(239,166,110,255);
         if (ext==".sav") return IM_COL32(189,151,248,255);
         if (ext==".h" || ext==".cpp" || ext==".hpp" || ext==".c") return IM_COL32(113,192,243,255);
         return IM_COL32(174,184,200,255);
@@ -175,6 +177,14 @@ namespace
             d->AddLine(ImVec2(center.x+h*.10f,center.y+h*.24f),ImVec2(center.x+h*.41f,center.y-h*.02f),color,2);
             d->AddLine(ImVec2(center.x+h*.41f,center.y-h*.02f),ImVec2(center.x+h*.80f,center.y+h*.48f),color,2);
         }
+        else if (ext==".mp3" || ext==".wav" || ext==".flac")
+        {
+            d->AddCircleFilled(ImVec2(center.x-h*.32f,center.y+h*.48f),h*.29f,color,16);
+            d->AddLine(ImVec2(center.x-h*.07f,center.y+h*.48f),
+                       ImVec2(center.x-h*.07f,center.y-h*.78f),color,3.0f);
+            d->AddLine(ImVec2(center.x-h*.07f,center.y-h*.78f),
+                       ImVec2(center.x+h*.52f,center.y-h*.46f),color,3.0f);
+        }
         else
         {
             d->AddRect(ImVec2(center.x-h*.72f,center.y-h),ImVec2(center.x+h*.72f,center.y+h),color,3,0,2.2f);
@@ -187,13 +197,15 @@ namespace
     // Copiem la ruta al payload: no depenem de la vida d'una variable temporal.
     constexpr const char* kAssetPathPayload = "ENGINE_ASSET_PATH";
 
-    enum class AssetKind { Model, Texture, RmlUi };
+    enum class AssetKind { Model, Texture, RmlUi, Audio };
 
     bool HasAssetExtension(const fs::path& path, AssetKind kind)
     {
         std::string ext = path.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (kind == AssetKind::Audio)
+            return ext == ".mp3" || ext == ".wav" || ext == ".flac";
         if (kind == AssetKind::RmlUi) return ext == ".rml";
         if (kind == AssetKind::Texture)
             return ext == ".png" || ext == ".jpg" || ext == ".jpeg" ||
@@ -1364,6 +1376,23 @@ update_status ImguiController::PostUpdate()
                 if (!ComponentRegistry::VisitFields(*component, visitor))
                 {
                     ImGui::TextDisabled("Component no registrat");
+                }
+
+                // AudioSource: assigna un fitxer des de l'Asset Browser.
+                if (auto* audioSource = dynamic_cast<AudioSource*>(component))
+                {
+                    ImGui::TextUnformatted("Audio file (drag & drop)");
+
+                    const std::string label = audioSource->audioPath.empty()
+                        ? "Drop .mp3 / .wav / .flac here###AudioAsset"
+                        : fs::path(audioSource->audioPath).filename().string()
+                            + "###AudioAsset";
+
+                    ImGui::Button(label.c_str(), ImVec2(-1.0f, 0.0f));
+                    AcceptAssetPath(audioSource->audioPath, AssetKind::Audio);
+
+                    if (ImGui::IsItemHovered() && !audioSource->audioPath.empty())
+                        ImGui::SetTooltip("%s", audioSource->audioPath.c_str());
                 }
             }
 

@@ -112,7 +112,9 @@ public:
 
     virtual void Destroy();
 
+protected:
+    std::vector<Component*> components;
+
 private:
     std::string name;
-    std::vector<Component*> components;
 };
