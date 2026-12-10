@@ -50,6 +50,18 @@
       "source": "GraphicsEngine_GL/Camera/CameraComponent.cpp"
     },
     {
+      "class": "AudioSource",
+      "name": "AudioSource",
+      "header": "GraphicsEngine_GL/Audio/AudioSource.h",
+      "source": "GraphicsEngine_GL/Audio/AudioSource.cpp"
+    },
+    {
+      "class": "AudioListener",
+      "name": "AudioListener",
+      "header": "GraphicsEngine_GL/Audio/AudioListener.h",
+      "source": "GraphicsEngine_GL/Audio/AudioListener.cpp"
+    },
+    {
       "class": "newcomponent",
       "name": "newcomponent",
       "header": "cmake-build-debug/Assets/newcomponent.h",

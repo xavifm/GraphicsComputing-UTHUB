@@ -210,7 +210,11 @@ endif()
 
 # Generar una unica implementacio de stb_image.
 # Aquesta variable ha de contenir una sola ruta.
-set(STB_IMAGE_CPP "${GENERATED_DIR}/stb_image_impl.cpp")
+set(STB_IMAGE_CPP "${GENERATED_DIR}/stb_image_impl.cpp"
+        GraphicsEngine_GL/Audio/AudioListener.cpp
+        GraphicsEngine_GL/Audio/AudioListener.h
+        GraphicsEngine_GL/Audio/AudioSource.cpp
+        GraphicsEngine_GL/Audio/AudioSource.h)
 
 file(WRITE "${STB_IMAGE_CPP}"
         "#define STB_IMAGE_IMPLEMENTATION\n"
