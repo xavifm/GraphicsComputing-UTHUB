@@ -17,6 +17,8 @@ public:
 
     bool RenameAllClassesFromScenes(std::string _oldName, std::string _newName);
 
+    bool RenameReferenceFromScenes(std::string _oldName, std::string _newName);
+
     bool CleanUp() override;
 
 private:

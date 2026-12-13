@@ -105,6 +105,91 @@ namespace
         return !ec && status.type() != fs::file_type::not_found;
     }
 
+    // Asset Browser passes paths relative to Assets, but older serializers may
+    // store project-relative, absolute or Windows-style paths instead.
+    struct AssetReferenceRename
+    {
+        fs::path root, oldPath, newPath;
+        bool enabled = false;
+        bool allowBareFilename = false;
+    };
+
+    fs::path NormalizedAssetReference(std::string value)
+    {
+        for (char& c : value) if (c == '\\') c = '/';
+        return fs::path(value).lexically_normal();
+    }
+
+    AssetReferenceRename MakeAssetReferenceRename(const fs::path& root,
+                                                   const std::string& oldName,
+                                                   const std::string& newName)
+    {
+        AssetReferenceRename rename;
+        rename.root = root;
+        rename.oldPath = (root / NormalizedAssetReference(oldName)).lexically_normal();
+        rename.newPath = (root / NormalizedAssetReference(newName)).lexically_normal();
+        const auto inside = [&](const fs::path& path) {
+            const auto rel = path.lexically_relative(root);
+            return !rel.empty() && rel != "." && *rel.begin() != "..";
+        };
+        if (!inside(rename.oldPath) || !inside(rename.newPath) ||
+            rename.oldPath.parent_path() != rename.newPath.parent_path()) return rename;
+        std::error_code ec;
+        const bool newExists = fs::is_regular_file(rename.newPath, ec);
+        ec.clear();
+        if (!newExists && !fs::is_regular_file(rename.oldPath, ec)) return rename;
+        rename.enabled = true;
+        // A filename without its directory is safe to migrate only when no
+        // other asset has either the old or the new filename.
+        rename.allowBareFilename = true;
+        ec.clear();
+        fs::recursive_directory_iterator it(root, ec), end;
+        for (; !ec && it != end; it.increment(ec))
+        {
+            const auto path = it->path();
+            if (path == rename.oldPath || path == rename.newPath) continue;
+            if (path.filename() != rename.oldPath.filename() &&
+                path.filename() != rename.newPath.filename()) continue;
+            if (!it->is_directory(ec) || ec)
+            { rename.allowBareFilename = false; break; }
+        }
+        if (ec) rename.allowBareFilename = false;
+        return rename;
+    }
+
+    bool RewriteAssetReference(const AssetReferenceRename& rename,
+                               const std::string& value, std::string& updated)
+    {
+        if (!rename.enabled || value.empty()) return false;
+        const fs::path path = NormalizedAssetReference(value);
+        const auto oldFilename = rename.oldPath.filename().string();
+        const auto newFilename = rename.newPath.filename().string();
+        // Retain original prefix, slash style and relative/absolute spelling.
+        const auto sep = value.find_last_of("/\\");
+        const auto start = sep == std::string::npos ? 0 : sep + 1;
+        if (value.substr(start) != oldFilename) return false;
+        bool matches = false;
+        if (path.is_absolute()) matches = path == rename.oldPath;
+        else
+        {
+            const auto assetRelative = (rename.root / path).lexically_normal();
+            const auto projectRelative = (rename.root.parent_path() / path).lexically_normal();
+            if (assetRelative == rename.oldPath || projectRelative == rename.oldPath)
+            {
+                // Do not change a reference with a different existing resolution.
+                const auto other = assetRelative == rename.oldPath ? projectRelative : assetRelative;
+                std::error_code ec;
+                matches = other == rename.oldPath ||
+                    (!fs::exists(other, ec) && !ec);
+            }
+            else if (path == path.filename() && start == 0)
+                matches = rename.allowBareFilename;
+        }
+        if (!matches) return false;
+        updated = value.substr(0, start) + newFilename;
+        return true;
+    }
+
     bool IsPortableAssetFilename(const std::string& name)
     {
         if (name.empty() || name == "." || name == ".." ||
@@ -1496,12 +1581,12 @@ namespace
             bool migrated = false;
             try { migrated = migrateScenes(); }
             catch (const std::exception& e) { error = e.what(); }
-            catch (...) { error = "Unknown scene class rename error."; }
+            catch (...) { error = "Unknown scene migration error."; }
             if (!migrated)
             {
-                if (error.empty()) error = "Could not migrate scene component names.";
+                if (error.empty()) error = "Could not migrate scene references.";
                 rollback();
-                error += " Script changes rolled back where possible. Check scene backups before retrying.";
+                error += " File changes rolled back where possible. Check scene backups before retrying.";
                 return false;
             }
         }
@@ -1511,6 +1596,87 @@ namespace
             if (ec) std::cerr << "[Script rename] Recovery file retained: " << s.backup << '\n';
         }
         return true;
+    }
+
+    // Snapshot separat del backup de Play i del fitxer .sav original.
+    // RefactorEngine el troba perquè està dins d'Assets i acaba en .mapbck.
+    struct AssetRenameSceneSnapshot
+    {
+        fs::path basePath;
+        fs::path activeScene;
+        std::string original;
+    };
+    AssetRenameSceneSnapshot g_pendingAssetRenameReload;
+    std::string g_assetRenameReloadError;
+
+    fs::path AssetRenameBackupFile(const fs::path& base)
+    {
+        fs::path path = base;
+        path += ".mapbck";
+        return path;
+    }
+
+    void RemoveAssetRenameSnapshot(AssetRenameSceneSnapshot& snapshot)
+    {
+        if (snapshot.basePath.empty()) return;
+        std::error_code ec;
+        fs::remove(AssetRenameBackupFile(snapshot.basePath), ec);
+        if (!ec) fs::remove(snapshot.basePath.parent_path(), ec);
+        if (ec)
+            std::cerr << "[Asset rename] Temporary snapshot retained: "
+                      << snapshot.basePath.parent_path() << ": " << ec.message() << '\n';
+        snapshot = {};
+    }
+
+    bool SaveAssetRenameSnapshot(WorldController* world, const fs::path& root,
+                                 const fs::path& activeScene,
+                                 AssetRenameSceneSnapshot& snapshot, std::string& error)
+    {
+        if (world == nullptr || activeScene.empty()) return true;
+        // create_directory reserves a unique name without overwriting an older recovery.
+        for (unsigned int n = 0; n < 10000; ++n)
+        {
+            const auto directory = root / (".asset_rename_snapshot_" + std::to_string(n));
+            std::error_code ec;
+            if (!fs::create_directory(directory, ec))
+            {
+                if (!ec || ec == std::errc::file_exists) continue;
+                error = "Could not create temporary scene directory: " + ec.message();
+                return false;
+            }
+            snapshot.basePath = directory / "scene.sav";
+            snapshot.activeScene = activeScene;
+            bool saved = false;
+            try
+            {
+                saved = world->SaveWorld(snapshot.basePath.string(), true);
+                saved = saved && ReadScriptRenameFile(AssetRenameBackupFile(snapshot.basePath), snapshot.original);
+            }
+            catch (const std::exception& e) { error = e.what(); }
+            catch (...) { error = "Unknown scene snapshot error."; }
+            if (saved) return true;
+            error = "Could not save open scene before asset rename. " + error;
+            RemoveAssetRenameSnapshot(snapshot);
+            return false;
+        }
+        error = "Could not reserve a temporary scene directory.";
+        return false;
+    }
+
+    // Only reload if the serialized live scene really changed. Unsaved fields
+    // are preserved in the temporary backup rather than writing to the .sav.
+    void QueueAssetRenameReload(AssetRenameSceneSnapshot& snapshot)
+    {
+        if (snapshot.basePath.empty()) return;
+        std::string revised;
+        if (ReadScriptRenameFile(AssetRenameBackupFile(snapshot.basePath), revised) &&
+            revised == snapshot.original)
+        {
+            RemoveAssetRenameSnapshot(snapshot);
+            return;
+        }
+        g_pendingAssetRenameReload = std::move(snapshot);
+        snapshot = {};
     }
 
     // Crea el fitxer d'una escena nova amb un GameObject inicial vàlid.
@@ -2657,6 +2823,42 @@ update_status ImguiController::PostUpdate()
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
+    // LoadWorld may destroy GameObjects, components and framebuffers. Do this
+    // only after rendering the current frame, never inside the Asset Browser popup.
+    if (!g_pendingAssetRenameReload.basePath.empty() && worldController != nullptr)
+    {
+        auto snapshot = std::move(g_pendingAssetRenameReload);
+        g_pendingAssetRenameReload = {};
+        selectedGameObject = nullptr;
+        g_modelEditorStates.clear();
+        g_uiEditorPaths.clear();
+        SetGameCamera(nullptr);
+        bool loaded = false;
+        std::string detail;
+        try { loaded = worldController->LoadWorld(snapshot.basePath.string(), true); }
+        catch (const std::exception& e) { detail = e.what(); }
+        catch (...) { detail = "Unknown scene reload error."; }
+
+        // The temporary path is never the active scene's real name.
+        g_activeScenePath = snapshot.activeScene;
+        worldController->SceneToLoad.clear();
+        SetGameCamera(worldController->GetGameFrameBufferController());
+        if (loaded)
+        {
+            worldController->SceneStatus = STOPPED;
+            RemoveAssetRenameSnapshot(snapshot);
+            std::cout << "[Asset rename] Open scene refreshed: " << g_activeScenePath << '\n';
+        }
+        else
+        {
+            g_assetRenameReloadError = "Asset renamed, but the open scene could not be refreshed. "
+                "Do not save over the original scene until you recover it. Recovery backup: " +
+                AssetRenameBackupFile(snapshot.basePath).string() + " " + detail;
+            std::cerr << g_assetRenameReloadError << '\n';
+            // Retain the backup containing the migrated unsaved changes.
+        }
+    }
+
     return UPDATE_CONTINUE;
 }
 
@@ -2697,6 +2899,12 @@ void ImguiController::DrawAssetBrowser()
 
     static std::string errorMessage;
     static bool initialized = false;
+    if (!g_assetRenameReloadError.empty())
+    {
+        errorMessage = std::move(g_assetRenameReloadError);
+        g_assetRenameReloadError.clear();
+    }
+
 
     // Initialize the Assets directory
     if (!initialized)
@@ -3901,6 +4109,12 @@ void ImguiController::DrawAssetBrowser()
     }
 
     if (renameRequested) ImGui::OpenPopup("RenameAsset");
+    if (renameRequested || ImGui::IsPopupOpen("RenameAsset"))
+    {
+        const float renamePopupWidth = std::max(1.0f, std::min(560.0f, ImGui::GetIO().DisplaySize.x - 32.0f));
+        ImGui::SetNextWindowSize(ImVec2(renamePopupWidth, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(renamePopupWidth, 0.0f), ImVec2(renamePopupWidth, std::max(1.0f, ImGui::GetIO().DisplaySize.y - 32.0f)));
+    }
     if (ImGui::BeginPopupModal("RenameAsset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::TextWrapped("Rename '%s'", pendingRename.filename().string().c_str());
@@ -3912,12 +4126,12 @@ void ImguiController::DrawAssetBrowser()
         }
         else if (AssetSearchLower(pendingRename.extension().string()) == ".sav")
         {
-            ImGui::TextWrapped("Literal scene references in project text files will be updated.");
+            ImGui::TextWrapped("Literal scene references in project text files and saved scenes/backups will be updated.");
             ImGui::TextWrapped("C++ changes require a reload. Binary references cannot be rewritten safely.");
             ImGui::TextWrapped("If the open scene's saved references change, reload it before saving again.");
         }
         else
-            ImGui::TextWrapped("References in other saved scenes or asset files are not updated automatically.");
+            ImGui::TextWrapped("References in saved scenes and .mapbck backups will be updated. The open scene is refreshed from a temporary backup if needed, preserving serialized unsaved changes.");
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         const bool submitted = ImGui::InputText("##NewAssetName", renameBuffer.data(),
             renameBuffer.size(), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
@@ -3930,6 +4144,57 @@ void ImguiController::DrawAssetBrowser()
             const fs::path oldPath = pendingRename;
             const fs::path destination = oldPath.parent_path() / fs::path(name);
             std::error_code renameEc;
+            errorMessage.clear();
+
+            // AcceptAssetPath desa rutes relatives a Assets (amb '/').
+            // No fem servir nomes filename(): podria modificar un asset homonim.
+            bool activeSceneReferencesMigrated = false;
+            const auto migrateAssetReferences = [&]() -> bool
+            {
+                if (oldPath == destination || IsPairedScript(oldPath)) return true;
+                if (refactorEngineController == nullptr)
+                {
+                    errorMessage = "RefactorEngine is not available. No asset renamed.";
+                    return false;
+                }
+                const auto oldName = oldPath.lexically_relative(rootDir).generic_string();
+                const auto newName = destination.lexically_relative(rootDir).generic_string();
+
+                // El fitxer ja s'ha reanomenat quan executem la migracio.
+                // Detecta si la versio desada de l'escena oberta ha canviat.
+                std::error_code activeEc;
+                fs::path activeFile;
+                if (!g_activeScenePath.empty())
+                {
+                    activeFile = fs::absolute(g_activeScenePath, activeEc).lexically_normal();
+                    if (activeEc) activeFile.clear();
+                    else if (activeFile == oldPath) activeFile = destination;
+                }
+                std::string before, after;
+                const bool hadActiveFile = !activeFile.empty() && ReadScriptRenameFile(activeFile, before);
+                try
+                {
+                    if (!refactorEngineController->RenameReferenceFromScenes(oldName, newName))
+                    {
+                        errorMessage = "Could not rename scene reference '" + oldName + "' to '" + newName + "'.";
+                        return false;
+                    }
+                }
+                catch (const std::exception& e)
+                {
+                    errorMessage = "Scene reference migration failed: " + std::string(e.what());
+                    return false;
+                }
+                catch (...)
+                {
+                    errorMessage = "Unknown scene reference migration error.";
+                    return false;
+                }
+                if (hadActiveFile)
+                    activeSceneReferencesMigrated = !ReadScriptRenameFile(activeFile, after) || before != after;
+                return true;
+            };
+
             if (!isRegularAsset(oldPath) || !IsPortableAssetFilename(name) || !isInsideAssets(destination))
                 errorMessage = "Invalid file name or path.";
             else if (scriptRename)
@@ -4028,7 +4293,9 @@ void ImguiController::DrawAssetBrowser()
                         }
                         if (codeChanged && g_activeScenePath.empty())
                             errorMessage = "Open a scene before renaming a scene referenced by C++ (reload needs a backup).";
-                        if (errorMessage.empty() && CommitScriptRename(edits, errorMessage))
+                        if (errorMessage.empty() && refactorEngineController == nullptr)
+                            errorMessage = "RefactorEngine is not available. No scene renamed.";
+                        if (errorMessage.empty() && CommitScriptRename(edits, errorMessage, migrateAssetReferences))
                         {
                             const auto updateScenePath = [&](fs::path& value)
                             {
@@ -4048,7 +4315,7 @@ void ImguiController::DrawAssetBrowser()
                             if (copiedAsset == oldPath) copiedAsset = destination;
                             selectedEntry = destination;
                             if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
-                            if (activeReferencesChanged)
+                            if (activeReferencesChanged || activeSceneReferencesMigrated)
                             {
                                 errorMessage = "Scene references updated on disk. Reload the open scene before saving or reloading C++ (unsaved changes may be lost).";
                             }
@@ -4112,45 +4379,74 @@ void ImguiController::DrawAssetBrowser()
                             fs::weakly_canonical(g_activeScenePath, sceneEc) == oldPath && !sceneEc;
                         if (activeScene && AssetSearchLower(destination.extension().string()) != ".sav")
                             errorMessage = "The active scene must keep its .sav extension.";
+                        else if (refactorEngineController == nullptr)
+                            errorMessage = "RefactorEngine is not available. No asset renamed.";
                         else
                         {
-                            fs::rename(oldPath, destination, renameEc);
-                            if (renameEc) errorMessage = "Could not rename file: " + renameEc.message();
-                            else
+                            AssetRenameSceneSnapshot snapshot;
+                            if (SaveAssetRenameSnapshot(worldController, rootDir, g_activeScenePath,
+                                                        snapshot, errorMessage))
                             {
-                                if (activeScene) g_activeScenePath = destination;
-                                if (copiedAsset == oldPath) copiedAsset = destination;
-                                selectedEntry = destination;
-                                if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
-
-                                // Actualitza les rutes dels components coneguts de l'escena oberta.
-                                const auto updatePath = [&](std::string& value)
+                                fs::rename(oldPath, destination, renameEc);
+                                if (renameEc)
                                 {
-                                    if (value.empty()) return;
-                                    const fs::path assetPath(value);
-                                    const fs::path absolute = (rootDir / assetPath).lexically_normal();
-                                    if (absolute == oldPath)
-                                        value = assetPath.is_absolute() ? destination.generic_string() :
-                                            destination.lexically_relative(rootDir).generic_string();
-                                };
-                                if (worldController != nullptr)
+                                    errorMessage = "Could not rename file: " + renameEc.message();
+                                    RemoveAssetRenameSnapshot(snapshot);
+                                }
+                                else if (!migrateAssetReferences())
                                 {
-                                    for (GameObject* object : worldController->GameObjects)
+                                    // RefactorEngine gestiona el rollback de les escenes.
+                                    // Restaurem tambe el nom del fitxer si falla la migracio.
+                                    std::error_code rollbackEc;
+                                    if (AssetPathOccupied(oldPath, rollbackEc) || rollbackEc)
+                                        errorMessage += " Could not restore original name; check: " + destination.string();
+                                    else
                                     {
-                                        if (!object) continue;
-                                        for (Component* component : object->GetFullComponentsList())
-                                        {
-                                            if (auto* model = dynamic_cast<Model*>(component))
-                                            {
-                                                updatePath(model->FileName);
-                                                updatePath(model->TextureName);
-                                            }
-                                            if (auto* ui = dynamic_cast<UIComponent*>(component)) updatePath(ui->uiFilePath);
-                                            if (auto* audio = dynamic_cast<AudioSource*>(component)) updatePath(audio->audioPath);
-                                        }
+                                        fs::rename(destination, oldPath, rollbackEc);
+                                        if (rollbackEc)
+                                            errorMessage += " Could not restore original name: " + rollbackEc.message();
                                     }
-                                    g_modelEditorStates.clear();
-                                    g_uiEditorPaths.clear();
+                                    RemoveAssetRenameSnapshot(snapshot);
+                                }
+                                else
+                                {
+                                    if (activeScene) g_activeScenePath = destination;
+                                    if (copiedAsset == oldPath) copiedAsset = destination;
+                                    selectedEntry = destination;
+                                    if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
+
+                                    // Actualitza les rutes dels components coneguts de l'escena oberta.
+                                    const auto assetRename = MakeAssetReferenceRename(rootDir,
+                                        oldPath.lexically_relative(rootDir).generic_string(),
+                                        destination.lexically_relative(rootDir).generic_string());
+                                    const auto updatePath = [&](std::string& value)
+                                    {
+                                        std::string updated;
+                                        if (RewriteAssetReference(assetRename, value, updated))
+                                            value = std::move(updated);
+                                    };
+                                    if (worldController != nullptr)
+                                    {
+                                        for (GameObject* object : worldController->GameObjects)
+                                        {
+                                            if (!object) continue;
+                                            for (Component* component : object->GetFullComponentsList())
+                                            {
+                                                if (auto* model = dynamic_cast<Model*>(component))
+                                                {
+                                                    updatePath(model->FileName);
+                                                    updatePath(model->TextureName);
+                                                }
+                                                if (auto* ui = dynamic_cast<UIComponent*>(component)) updatePath(ui->uiFilePath);
+                                                if (auto* audio = dynamic_cast<AudioSource*>(component)) updatePath(audio->audioPath);
+                                            }
+                                        }
+                                        g_modelEditorStates.clear();
+                                        g_uiEditorPaths.clear();
+                                    }
+                                    // Refresh all serialized component fields, including user scripts.
+                                    // The original scene is not saved or replaced by the snapshot.
+                                    QueueAssetRenameReload(snapshot);
                                 }
                             }
                         }
@@ -4402,6 +4698,12 @@ void ImguiController::DrawAssetBrowser()
     // Error dialog
     if (!errorMessage.empty())
         ImGui::OpenPopup("AssetError");
+    if (!errorMessage.empty() || ImGui::IsPopupOpen("AssetError"))
+    {
+        const float errorPopupWidth = std::max(1.0f, std::min(560.0f, ImGui::GetIO().DisplaySize.x - 32.0f));
+        ImGui::SetNextWindowSize(ImVec2(errorPopupWidth, 0.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(errorPopupWidth, 0.0f), ImVec2(errorPopupWidth, std::max(1.0f, ImGui::GetIO().DisplaySize.y - 32.0f)));
+    }
 
     if (ImGui::BeginPopupModal(
         "AssetError",
