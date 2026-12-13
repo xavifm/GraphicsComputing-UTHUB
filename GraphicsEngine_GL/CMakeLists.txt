@@ -233,6 +233,8 @@ endif()
 
 set(STB_IMAGE_CPP
         "${GENERATED_DIR}/stb_image_impl.cpp"
+        GraphicsEngine_GL/Controllers/Refactor/RefactorEngine.cpp
+        GraphicsEngine_GL/Controllers/Refactor/RefactorEngine.h
 )
 
 file(WRITE "${STB_IMAGE_CPP}"

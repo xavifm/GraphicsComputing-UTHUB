@@ -112,8 +112,7 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, Wor
 
                         if (!file)
                         {
-                            throw std::runtime_error(
-                                "Error reading the component: " + componentType);
+                            std::cout << "Error reading the component: " + componentType;
                         }
                     }
                 }

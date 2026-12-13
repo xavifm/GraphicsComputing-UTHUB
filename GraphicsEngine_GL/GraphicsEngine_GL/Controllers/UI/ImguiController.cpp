@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cctype>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <iostream>
 #include <memory>
@@ -75,6 +76,73 @@ namespace
 
     std::unordered_map<Model*, ModelEditorState> g_modelEditorStates;
     std::unordered_map<UIComponent*, std::array<char, 512>> g_uiEditorPaths;
+
+    // Compartit entre PostUpdate() i DrawAssetBrowser(), sense canviar el .h.
+    char g_assetSearch[128] = "";
+
+    std::string AssetSearchLower(std::string text)
+    {
+        std::transform(text.begin(), text.end(), text.begin(),
+            [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return text;
+    }
+
+    bool AssetMatchesSearch(const fs::path& path, const std::string& lowerQuery)
+    {
+        return lowerQuery.empty() ||
+            AssetSearchLower(path.filename().string()).find(lowerQuery) != std::string::npos;
+    }
+
+    // symlink_status també detecta enllaços trencats: no els sobreescrivim.
+    bool AssetPathOccupied(const fs::path& path, std::error_code& ec)
+    {
+        const auto status = fs::symlink_status(path, ec);
+        if (ec == std::errc::no_such_file_or_directory)
+        {
+            ec.clear();
+            return false;
+        }
+        return !ec && status.type() != fs::file_type::not_found;
+    }
+
+    bool IsPortableAssetFilename(const std::string& name)
+    {
+        if (name.empty() || name == "." || name == ".." ||
+            name.back() == '.' || name.back() == ' ' ||
+            name.find_first_of("/\\:*?\"<>|") != std::string::npos)
+            return false;
+        for (unsigned char ch : name)
+            if (ch < 32 || ch == 127) return false;
+        const auto base = AssetSearchLower(name.substr(0, name.find('.')));
+        if (base == "con" || base == "prn" || base == "aux" || base == "nul") return false;
+        if (base.size() == 4 && (base.compare(0, 3, "com") == 0 ||
+            base.compare(0, 3, "lpt") == 0) && base[3] >= '0' && base[3] <= '9') return false;
+        return true;
+    }
+
+    // Una còpia és sempre un fitxer independent i mai substitueix un altre asset.
+    fs::path CopyAssetFile(const fs::path& source, const fs::path& directory,
+                           std::error_code& ec)
+    {
+        ec.clear();
+        const auto base = source.filename();
+        const auto stem = base.stem().string();
+        const auto ext = base.extension().string();
+        for (unsigned int n = 0; n < 100000; ++n)
+        {
+            const fs::path destination = directory / (n == 0 ? base :
+                fs::path(stem + " (" + std::to_string(n) + ")" + ext));
+            if (AssetPathOccupied(destination, ec)) continue;
+            if (ec) return {};
+            if (fs::copy_file(source, destination, fs::copy_options::none, ec))
+                return destination;
+            if (ec == std::errc::file_exists) { ec.clear(); continue; }
+            if (!ec) ec = std::make_error_code(std::errc::io_error);
+            return {};
+        }
+        ec = std::make_error_code(std::errc::file_exists);
+        return {};
+    }
 
     // Mides preferides dels panells (es conserven durant la sessió).
     struct EditorPanelSizes
@@ -647,6 +715,804 @@ namespace
         return true;
     }
 
+    // Els scripts C++ registrats es reanomenen com a parella, inclosa la classe.
+    bool IsPairedScript(const fs::path& path)
+    {
+        const auto ext = AssetSearchLower(path.extension().string());
+        return ext == ".h" || ext == ".cpp";
+    }
+
+    bool IsCppAsset(const fs::path& path)
+    {
+        const auto ext = AssetSearchLower(path.extension().string());
+        return IsPairedScript(path) || ext == ".hpp" || ext == ".hh" ||
+            ext == ".hxx" || ext == ".c" || ext == ".cc" || ext == ".cxx" ||
+            ext == ".inl" || ext == ".ipp";
+    }
+
+    bool ReadScriptRenameFile(const fs::path& path, std::string& content)
+    {
+        std::ifstream input(path, std::ios::binary);
+        if (!input) return false;
+        content.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        return !input.bad();
+    }
+
+    std::string EncodeScriptRenameJson(const std::string& value)
+    {
+        std::string result = "\"";
+        for (unsigned char ch : value)
+        {
+            if (ch == '\\' || ch == '"') { result += '\\'; result += static_cast<char>(ch); }
+            else if (ch < 32)
+            {
+                const char* hex = "0123456789abcdef";
+                result += "\\u00";
+                result += hex[ch >> 4]; result += hex[ch & 15];
+            }
+            else result += static_cast<char>(ch);
+        }
+        return result + '"';
+    }
+
+    struct ScriptManifestPath
+    {
+        std::size_t begin, end;
+        fs::path path;
+        fs::path storedPath;
+    };
+    struct ScriptManifestEntry
+    {
+        std::vector<ScriptManifestPath> paths;
+        std::size_t nameBegin = std::string::npos, nameEnd = std::string::npos;
+        std::string name;
+        std::size_t classBegin = std::string::npos, classEnd = std::string::npos;
+        std::string className;
+    };
+
+    // Llegeix els camps directes header, source, name i class; preserva la resta del JSON.
+    bool ReadScriptManifestPaths(const std::string& json, const fs::path& manifestDir,
+                                 const fs::path& assetsRoot,
+                                 std::vector<ScriptManifestEntry>& entries)
+    {
+        std::size_t open = 0, close = 0;
+        if (!FindManifestComponents(json, open, close)) return false;
+        std::size_t pos = open + 1;
+        SkipManifestWhitespace(json, pos);
+        while (pos < close)
+        {
+            if (json[pos++] != '{') return false;
+            ScriptManifestEntry entry;
+            SkipManifestWhitespace(json, pos);
+            while (pos < close && json[pos] != '}')
+            {
+                std::string key;
+                if (!ReadManifestString(json, pos, key)) return false;
+                SkipManifestWhitespace(json, pos);
+                if (pos >= close || json[pos++] != ':') return false;
+                SkipManifestWhitespace(json, pos);
+                if ((key == "header" || key == "source") && pos < close && json[pos] == '"')
+                {
+                    const std::size_t start = pos;
+                    std::string value;
+                    if (!ReadManifestString(json, pos, value)) return false;
+                    if (!value.empty())
+                    {
+                        // Primer la base oficial del manifest. Per a manifests antics,
+                        // admet rutes relatives al projecte o a Assets si són inequívocament existents.
+                        std::replace(value.begin(), value.end(), '\\', '/');
+                        const fs::path stored(value);
+                        std::error_code ec;
+                        auto resolved = fs::weakly_canonical(manifestDir / stored, ec);
+                        if (ec) return false;
+                        if (!stored.is_absolute() && !AssetPathOccupied(resolved, ec) && !ec)
+                        {
+                            std::vector<fs::path> alternatives;
+                            for (const auto& base : {assetsRoot.parent_path(), assetsRoot})
+                            {
+                                const auto candidate = fs::weakly_canonical(base / stored, ec);
+                                if (ec) return false;
+                                if (fs::is_regular_file(candidate, ec) && !ec &&
+                                    std::find(alternatives.begin(), alternatives.end(), candidate) == alternatives.end())
+                                    alternatives.push_back(candidate);
+                                if (ec && ec != std::errc::no_such_file_or_directory) return false;
+                                ec.clear();
+                            }
+                            if (alternatives.size() > 1) return false;
+                            if (!alternatives.empty()) resolved = alternatives.front();
+                        }
+                        if (ec) return false;
+                        entry.paths.push_back({start, pos, resolved, stored});
+                    }
+                }
+                else if (key == "name" && pos < close && json[pos] == '"')
+                {
+                    entry.nameBegin = pos;
+                    if (!ReadManifestString(json, pos, entry.name)) return false;
+                    entry.nameEnd = pos;
+                }
+                else if (key == "class" && pos < close && json[pos] == '"')
+                {
+                    entry.classBegin = pos;
+                    if (!ReadManifestString(json, pos, entry.className)) return false;
+                    entry.classEnd = pos;
+                }
+                else if (!SkipManifestValue(json, pos)) return false;
+                SkipManifestWhitespace(json, pos);
+                if (pos >= close) return false;
+                if (json[pos] == '}') break;
+                if (json[pos++] != ',') return false;
+                SkipManifestWhitespace(json, pos);
+            }
+            if (pos >= close || json[pos++] != '}') return false;
+            entries.push_back(std::move(entry));
+            SkipManifestWhitespace(json, pos);
+            if (pos == close) break;
+            if (pos >= close || json[pos++] != ',') return false;
+            SkipManifestWhitespace(json, pos);
+            if (pos == close) return false;
+        }
+        return pos == close;
+    }
+
+    using ScriptRenamePaths = std::vector<std::pair<fs::path, fs::path>>;
+    struct ScriptRenameEdit
+    {
+        fs::path original, destination;
+        std::string content;
+    };
+
+    // Actualitza includes literals que apunten als fitxers moguts. No toca
+    // identificadors C++, comentaris generals ni cadenes de serialització.
+    std::string RewriteScriptIncludes(const std::string& text, const fs::path& file,
+                                      const fs::path& root, const fs::path& manifestDir,
+                                      const ScriptRenamePaths& moves)
+    {
+        static const std::regex includeLine(R"inc(^[\t ]*#[\t ]*include[\t ]*(["<])([^"<>\r\n]+)([">]))inc",
+            std::regex_constants::ECMAScript | std::regex_constants::multiline);
+        std::string result;
+        std::size_t previous = 0;
+        for (std::sregex_iterator it(text.begin(), text.end(), includeLine), end; it != end; ++it)
+        {
+            const auto& match = *it;
+            if ((match[1].str() == "\"" && match[3].str() != "\"") ||
+                (match[1].str() == "<" && match[3].str() != ">")) continue;
+            const fs::path include(match[2].str());
+            const std::vector<fs::path> bases = {file.parent_path(), root, manifestDir};
+            for (const auto& base : bases)
+            {
+                const auto resolved = (base / include).lexically_normal();
+                auto moved = std::find_if(moves.begin(), moves.end(), [&](const auto& item) { return item.first == resolved; });
+                if (moved != moves.end())
+                {
+                    const auto replacement = include.is_absolute() ? moved->second : moved->second.lexically_relative(base);
+                    if (!replacement.empty())
+                    {
+                        const auto start = static_cast<std::size_t>(match.position(2));
+                        result.append(text, previous, start - previous);
+                        result += replacement.generic_string();
+                        previous = start + static_cast<std::size_t>(match.length(2));
+                    }
+                    break;
+                }
+                // No confonguem un include local existent amb un fitxer homònim.
+                std::error_code ec;
+                if (AssetPathOccupied(resolved, ec) || ec) break;
+            }
+        }
+        result.append(text, previous, std::string::npos);
+        return result;
+    }
+
+    // Tokenització lleugera: preserva comentaris, literals i identificadors més llargs.
+    // No és un refactoring semàntic de Clang; el format dels components és el de la plantilla.
+    const std::regex& ScriptClassTokens()
+    {
+        static const std::regex tokens(
+            R"rx(#[\t ]*include[\t ]*<[^>\r\n]+>|//[^\r\n]*|/\*[\s\S]*?\*/|(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?\)\1"|(?:u8|u|U|L)?"(?:\\[\s\S]|[^"\\\r\n])*"|(?:u8|u|U|L)?'(?:\\[\s\S]|[^'\\\r\n])*'|[A-Za-z_][A-Za-z0-9_]*)rx");
+        return tokens;
+    }
+
+    bool IsScriptClassIdentifier(const std::string& value)
+    {
+        static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
+        return std::regex_match(value, identifier);
+    }
+
+    // Recupera també els noms antics d'un component parcialment reanomenat:
+    // class CameraComponenta : public SerializableComponent<CameraComponentd>.
+    bool CollectScriptHeaderClasses(const std::string& text, std::unordered_set<std::string>& names)
+    {
+        std::string code = text;
+        for (std::sregex_iterator it(text.begin(), text.end(), ScriptClassTokens()), end; it != end; ++it)
+        {
+            if (!IsScriptClassIdentifier(it->str()))
+                std::fill_n(code.begin() + it->position(), it->length(), ' ');
+        }
+        static const std::regex declaration(
+            R"rx(\b(?:class|struct)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:final\s*)?:\s*public\s+(?:[A-Za-z_][A-Za-z0-9_]*::)*SerializableComponent\s*<\s*(?:[A-Za-z_][A-Za-z0-9_]*::)*([A-Za-z_][A-Za-z0-9_]*)\s*>)rx");
+        std::size_t count = 0;
+        for (std::sregex_iterator it(code.begin(), code.end(), declaration), end; it != end; ++it)
+        {
+            if (++count > 1) return false; // No confondre dos components diferents.
+            names.insert((*it)[1].str());
+            names.insert((*it)[2].str());
+        }
+        return true;
+    }
+
+    // GetTypeName és la identitat serialitzada: el seu literal ha de ser el
+    // nou nom encara que contingui un nom antic desconegut pel manifest.
+    // Emmascarem els comentaris i literals per no confondre'ls amb codi real.
+    std::string RewriteScriptTypeName(const std::string& text, const std::string& newName,
+                                      std::unordered_set<std::string>* oldTypeNames = nullptr)
+    {
+        std::string code = text;
+        for (std::sregex_iterator it(text.begin(), text.end(), ScriptClassTokens()), end; it != end; ++it)
+        {
+            const std::string token = it->str();
+            if (IsScriptClassIdentifier(token)) continue;
+            const auto start = static_cast<std::size_t>(it->position());
+            const auto length = static_cast<std::size_t>(it->length());
+            std::fill_n(code.begin() + start, length, ' ');
+            // Conserva nomes els delimitadors dels literals de cadena ordinaris.
+            if (length >= 2 && token.front() == '"' && token.back() == '"')
+            {
+                code[start] = '"';
+                code[start + length - 1] = '"';
+            }
+        }
+        // Admet la definicio de la plantilla al .h i una definicio al .cpp.
+        static const std::regex getter(
+            R"rx(\bGetTypeName\s*\(\s*(?:void\s*)?\)\s*const\b(?:\s*(?:override|final|noexcept)\b)*\s*\{\s*return\s*(" *")\s*;\s*\})rx");
+        std::string result;
+        std::size_t previous = 0;
+        for (std::sregex_iterator it(code.begin(), code.end(), getter), end; it != end; ++it)
+        {
+            const auto start = static_cast<std::size_t>(it->position(1));
+            result.append(text, previous, start - previous);
+            if (oldTypeNames != nullptr)
+            {
+                std::size_t pos = start;
+                std::string oldType;
+                if (ReadManifestString(text, pos, oldType) &&
+                    IsScriptClassIdentifier(oldType) && oldType != newName)
+                    oldTypeNames->insert(oldType);
+            }
+            result += EncodeScriptRenameJson(newName);
+            previous = start + static_cast<std::size_t>(it->length(1));
+        }
+        result.append(text, previous, std::string::npos);
+        return result;
+    }
+
+    std::string RewriteScriptClass(const std::string& text,
+                                   const std::unordered_set<std::string>& names,
+                                   const std::string& newName, bool ownScript)
+    {
+        std::string result;
+        std::size_t previous = 0;
+        for (std::sregex_iterator it(text.begin(), text.end(), ScriptClassTokens()), end; it != end; ++it)
+        {
+            const std::string token = it->str();
+            std::string replacement;
+            if (names.count(token)) replacement = newName;
+            // En els fitxers del component, actualitza també els literals exactes
+            // del tipus (GetTypeName), però no frases ni comentaris.
+            else if (ownScript && token.size() > 2 && token.front() == '"' && token.back() == '"' &&
+                     names.count(token.substr(1, token.size() - 2)))
+                replacement = '"' + newName + '"';
+            if (replacement.empty() || replacement == token) continue;
+            const auto start = static_cast<std::size_t>(it->position());
+            result.append(text, previous, start - previous);
+            result += replacement;
+            previous = start + static_cast<std::size_t>(it->length());
+        }
+        result.append(text, previous, std::string::npos);
+        return result;
+    }
+
+    // Prepara l'operació sense tocar el disc. La parella es busca primer al manifest
+    // i també al mateix directori (scripts encara no registrats).
+    bool PrepareScriptRename(const fs::path& root, const fs::path& oldPath,
+                             const std::string& newStem, ScriptRenamePaths& moves,
+                             std::vector<ScriptRenameEdit>& edits, std::string& error,
+                             std::unordered_set<std::string>& oldSceneClassNames)
+    {
+        oldSceneClassNames.clear();
+        const fs::path projectRoot = root.parent_path();
+        struct ManifestDocument
+        {
+            fs::path path;
+            std::string original;
+            std::vector<ScriptManifestEntry> entries;
+        };
+        std::vector<ManifestDocument> manifests;
+        // No ens quedem amb el primer manifest: pot ser una còpia del build.
+        // Examina les ubicacions del projecte i els seus directoris pares.
+        std::vector<fs::path> directories{projectRoot, projectRoot.parent_path(),
+                                         projectRoot / "GraphicsEngine_GL"};
+        for (auto parent = projectRoot.parent_path(); !parent.empty(); )
+        {
+            directories.push_back(parent);
+            directories.push_back(parent / "GraphicsEngine_GL");
+            const auto next = parent.parent_path();
+            if (next == parent) break;
+            parent = next;
+        }
+        for (const auto& directory : directories)
+        {
+            std::error_code ec;
+            if (!fs::is_directory(directory, ec)) continue;
+            fs::directory_iterator it(directory, ec), end;
+            for (; !ec && it != end; it.increment(ec))
+            {
+                if (AssetSearchLower(it->path().filename().string()) != "engine.projectfile") continue;
+                if (!it->is_regular_file(ec) || ec) break;
+                const auto candidate = fs::canonical(it->path(), ec);
+                if (ec) break;
+                if (std::any_of(manifests.begin(), manifests.end(), [&](const auto& m) { return m.path == candidate; })) continue;
+                ManifestDocument doc;
+                doc.path = candidate;
+                if (!ReadScriptRenameFile(candidate, doc.original) ||
+                    !ReadScriptManifestPaths(doc.original, candidate.parent_path(), root, doc.entries))
+                { error = "Could not read component paths in " + candidate.string(); return false; }
+                manifests.push_back(std::move(doc));
+            }
+            if (ec) { error = "Could not inspect manifest directory: " + directory.string() + ": " + ec.message(); return false; }
+        }
+        if (manifests.empty()) { error = "Engine.projectFile not found. No scripts renamed."; return false; }
+        std::vector<ScriptManifestEntry> entries;
+        for (const auto& doc : manifests)
+            entries.insert(entries.end(), doc.entries.begin(), doc.entries.end());
+
+        auto add = [&](const fs::path& path) -> bool
+        {
+            if (std::any_of(moves.begin(), moves.end(), [&](const auto& m) { return m.first == path; })) return true;
+            std::error_code ec;
+            const auto canonical = fs::canonical(path, ec);
+            const auto relative = canonical.lexically_relative(root);
+            if (ec || canonical != path || relative.empty() || relative == "." ||
+                *relative.begin() == ".." || !IsPairedScript(path) ||
+                !fs::is_regular_file(fs::symlink_status(path, ec)) || ec)
+            { error = "Invalid or missing script: " + path.string(); return false; }
+            const auto destination = path.parent_path() / (newStem + path.extension().string());
+            if (path != destination && (AssetPathOccupied(destination, ec) || ec))
+            { error = "Script destination exists or cannot be checked: " + destination.string(); return false; }
+            if (std::any_of(moves.begin(), moves.end(), [&](const auto& m) { return m.second == destination; }))
+            { error = "Two scripts would have the same destination."; return false; }
+            moves.emplace_back(path, destination);
+            return true;
+        };
+        if (!add(oldPath)) return false;
+        fs::path pair = oldPath;
+        pair.replace_extension(AssetSearchLower(oldPath.extension().string()) == ".h" ? ".cpp" : ".h");
+        std::error_code ec;
+        const bool pairExists = AssetPathOccupied(pair, ec);
+        if (ec) { error = ec.message(); return false; }
+        // Follow registered pairs, including a header in a different directory.
+        for (std::size_t i = 0; i < moves.size(); ++i)
+        {
+            const fs::path source = moves[i].first;
+            for (const auto& entry : entries)
+            {
+                if (!std::any_of(entry.paths.begin(), entry.paths.end(), [&](const auto& p) { return p.path == source; })) continue;
+                for (const auto& p : entry.paths)
+                    if (!add(p.path)) return false;
+            }
+        }
+        if (pairExists)
+        {
+            if (moves.size() > 1 && !std::any_of(moves.begin(), moves.end(), [&](const auto& m) { return m.first == pair; }))
+            { error = "Ambiguous script pair: the registered counterpart differs from the local file."; return false; }
+            if (!add(pair)) return false;
+        }
+        // If a local counterpart is registered, validate its pair too.
+        for (std::size_t i = 0; i < moves.size(); ++i)
+        {
+            const fs::path source = moves[i].first;
+            for (const auto& entry : entries)
+                if (std::any_of(entry.paths.begin(), entry.paths.end(), [&](const auto& p) { return p.path == source; }))
+                    for (const auto& p : entry.paths) if (!add(p.path)) return false;
+        }
+        if (moves.size() > 2 || (moves.size() == 2 &&
+            AssetSearchLower(moves[0].first.extension().string()) == AssetSearchLower(moves[1].first.extension().string())))
+        { error = "Ambiguous registered C++ pair."; return false; }
+
+        auto matchesEntry = [&](const ScriptManifestEntry& entry)
+        {
+            return std::any_of(entry.paths.begin(), entry.paths.end(), [&](const auto& p) {
+                return std::any_of(moves.begin(), moves.end(), [&](const auto& m) { return p.path == m.first; });
+            });
+        };
+        std::unordered_set<std::string> classNames;
+        bool registered = false;
+        for (const auto& entry : entries)
+        {
+            if (!matchesEntry(entry)) continue;
+            registered = true;
+            if (!IsScriptClassIdentifier(entry.className))
+            { error = "Invalid or missing class in Engine.projectFile."; return false; }
+            classNames.insert(entry.className);
+        }
+        if (!registered)
+        { error = "No matching component registration in Engine.projectFile."; return false; }
+        // Detecta la classe declarada i el paràmetre CRTP, inclosos noms antics
+        // que hagin quedat dins d'un .h per un reanomenament anterior incomplet.
+        for (const auto& move : moves)
+        {
+            if (AssetSearchLower(move.first.extension().string()) != ".h") continue;
+            std::string header;
+            if (!ReadScriptRenameFile(move.first, header))
+            { error = "Could not read component header: " + move.first.string(); return false; }
+            if (!CollectScriptHeaderClasses(header, classNames))
+            { error = "More than one SerializableComponent in header: " + move.first.string(); return false; }
+        }
+        for (const auto& entry : entries)
+        {
+            if (!matchesEntry(entry) && (entry.className == newStem || classNames.count(entry.className)))
+            { error = "Class name conflicts with another registered component: " + entry.className; return false; }
+        }
+        // Els noms antics registrats i declarats poden existir en escenes desades.
+        oldSceneClassNames = classNames;
+        oldSceneClassNames.erase(newStem);
+        struct ManifestReplacement { std::size_t begin, end; std::string value; };
+        std::vector<fs::path> matchingManifestDirs;
+        for (const auto& doc : manifests)
+        {
+            std::vector<ManifestReplacement> replacements;
+            for (const auto& entry : doc.entries)
+            {
+                if (!matchesEntry(entry)) continue;
+                bool renameDisplayName = classNames.count(entry.name) != 0;
+                if (entry.className != newStem)
+                    replacements.push_back({entry.classBegin, entry.classEnd, newStem});
+                for (const auto& p : entry.paths)
+                    for (const auto& move : moves)
+                        if (p.path == move.first && move.first != move.second)
+                        {
+                            // Conserva la base de la ruta original (absoluta o relativa).
+                            auto replacement = p.storedPath;
+                            replacement.replace_filename(move.second.filename());
+                            replacements.push_back({p.begin, p.end, replacement.generic_string()});
+                            if (entry.name == move.first.stem().string()) renameDisplayName = true;
+                        }
+                if (renameDisplayName && entry.nameBegin != std::string::npos && entry.name != newStem)
+                    replacements.push_back({entry.nameBegin, entry.nameEnd, newStem});
+            }
+            if (std::any_of(doc.entries.begin(), doc.entries.end(), matchesEntry))
+                matchingManifestDirs.push_back(doc.path.parent_path());
+            if (replacements.empty()) continue;
+            std::sort(replacements.begin(), replacements.end(), [](const auto& a, const auto& b) {
+                return a.begin > b.begin;
+            });
+            std::string updated = doc.original;
+            for (const auto& replacement : replacements)
+                updated.replace(replacement.begin, replacement.end - replacement.begin,
+                                EncodeScriptRenameJson(replacement.value));
+            if (updated != doc.original)
+            {
+                edits.push_back({doc.path, doc.path, std::move(updated)});
+            }
+        }
+        // Mai donem un rename registrat per bo si no hem actualitzat cap manifest.
+        if (matchingManifestDirs.empty())
+        {
+            error = "No matching header/source in Engine.projectFile for " + oldPath.string() +
+                    ". No scripts renamed. Check the component registration. Manifests checked:";
+            for (const auto& doc : manifests) error += " " + doc.path.string();
+            return false;
+        }
+
+        // Scan project assets for literal includes to the moved header/source.
+        // No symlink traversal; unreadable files abort before any change.
+        fs::recursive_directory_iterator it(root, ec), end;
+        for (; !ec && it != end; it.increment(ec))
+        {
+            const auto path = it->path();
+            const auto status = it->symlink_status(ec);
+            if (ec) break;
+            if (!fs::is_regular_file(status) || !IsCppAsset(path)) continue;
+            std::string content;
+            if (!ReadScriptRenameFile(path, content))
+            { error = "Could not read C++ file: " + path.string(); return false; }
+            auto revised = content;
+            for (const auto& manifestDir : matchingManifestDirs)
+                revised = RewriteScriptIncludes(revised, path, root, manifestDir, moves);
+            auto move = std::find_if(moves.begin(), moves.end(), [&](const auto& m) { return m.first == path; });
+            const auto destination = move == moves.end() ? path : move->second;
+            const bool ownScript = move != moves.end();
+            // Captura GetTypeName abans de substituir els identificadors antics.
+            if (ownScript)
+                revised = RewriteScriptTypeName(revised, newStem, &oldSceneClassNames);
+            revised = RewriteScriptClass(revised, classNames, newStem, ownScript);
+            if (destination != path || revised != content) edits.push_back({path, destination, std::move(revised)});
+        }
+        if (ec) { error = "Could not scan Assets: " + ec.message(); return false; }
+        // Un GetTypeName antic no pot identificar un altre component registrat.
+        for (const auto& entry : entries)
+        {
+            if (!matchesEntry(entry) && oldSceneClassNames.count(entry.className))
+            { error = "Old scene type conflicts with another registered component: " + entry.className; return false; }
+        }
+        for (const auto& move : moves)
+            if (move.first != move.second && !std::any_of(edits.begin(), edits.end(), [&](const auto& e) { return e.original == move.first; }))
+            { error = "Could not stage script: " + move.first.string(); return false; }
+        return true;
+    }
+
+    // Les referencies d'escena poden ser relatives a Assets, al projecte o al
+    // fitxer que les conte. Conservem el prefix original i nomes canviem el nom.
+    bool RewriteScenePath(std::string& value, const fs::path& file,
+                          const fs::path& root, const fs::path& oldPath,
+                          const fs::path& destination, bool uniqueName,
+                          std::string& error)
+    {
+        std::string normalized = value;
+        std::replace(normalized.begin(), normalized.end(), '\\', '/');
+        const fs::path path(normalized);
+        if (path.filename() != oldPath.filename()) return false;
+        bool matches = false, other = false;
+        const std::array<fs::path, 3> bases = {root, root.parent_path(), file.parent_path()};
+        for (const auto& base : bases)
+        {
+            const auto candidate = (base / path).lexically_normal();
+            if (candidate == oldPath) { matches = true; continue; }
+            std::error_code ec;
+            if (AssetPathOccupied(candidate, ec)) other = true;
+            if (ec) { error = "Could not resolve scene reference in " + file.string(); return false; }
+        }
+        if (!matches && !other && path == path.filename())
+        {
+            if (uniqueName) matches = true;
+            else
+            {
+                error = "Ambiguous scene name '" + value + "' in " + file.string() +
+                    ". Use an explicit scene path before renaming.";
+                return false;
+            }
+        }
+        if (!matches) return false;
+        if (other)
+        {
+            error = "Ambiguous scene reference '" + value + "' in " + file.string();
+            return false;
+        }
+        value.replace(value.size() - oldPath.filename().string().size(),
+                      oldPath.filename().string().size(), destination.filename().string());
+        return true;
+    }
+
+    bool IsSceneReferenceTextFile(const fs::path& path)
+    {
+        const auto ext = AssetSearchLower(path.extension().string());
+        return IsCppAsset(path) || ext == ".sav" || ext == ".json" ||
+            ext == ".xml" || ext == ".rml" || ext == ".rcss" || ext == ".ini" ||
+            ext == ".cfg" || ext == ".conf" || ext == ".txt" || ext == ".yaml" ||
+            ext == ".yml" || ext == ".lua" || ext == ".py" || ext == ".js" ||
+            ext == ".toml" || ext == ".projectfile";
+    }
+
+    bool IsSceneReferenceBinary(const std::string& text)
+    {
+        return std::any_of(text.begin(), text.end(), [](unsigned char ch) {
+            return ch < 32 && ch != '\t' && ch != '\n' && ch != '\r';
+        });
+    }
+
+    // Cadenes literals completes; mai substitucions globals de subcadenes.
+    // El lexer salta comentaris C++ i suporta literals raw. Per als altres
+    // formats tambe acceptem valors sense cometes en una linia de text.
+    std::string RewriteSceneReferences(const std::string& text, const fs::path& file,
+                                       const fs::path& root, const fs::path& oldPath,
+                                       const fs::path& destination, bool uniqueName,
+                                       std::string& error)
+    {
+        const bool cpp = IsCppAsset(file);
+        static const std::regex cppTokens(R"rx(//[^\r\n]*|/\*[\s\S]*?\*/|R"([^\s()\\]{0,16})\(([\s\S]*?)\)\1"|"((?:\\[^\r\n]|[^"\\\r\n])*)"|'(?:\\[^\r\n]|[^'\\\r\n])*')rx");
+        static const std::regex textTokens(R"rx("((?:\\[^\r\n]|[^"\\\r\n])*)"|'([^'\r\n]*)')rx");
+        const auto& tokens = cpp ? cppTokens : textTokens;
+        std::string result;
+        std::size_t previous = 0;
+        for (std::sregex_iterator it(text.begin(), text.end(), tokens), end; it != end; ++it)
+        {
+            const auto& m = *it;
+            const int group = cpp ? (m[2].matched ? 2 : 3) : (m[1].matched ? 1 : 2);
+            if (!m[group].matched) continue;
+            std::string value = m[group].str();
+            // Les barres escapades (JSON/C++) es normalitzen nomes per comparar.
+            // Conservem exactament el prefix original quan escrivim el nou nom.
+            std::string decoded;
+            for (std::size_t i = 0; i < value.size(); ++i)
+            {
+                if (value[i] == '\\' && i + 1 < value.size() &&
+                    (value[i+1] == '\\' || value[i+1] == '/')) decoded += value[++i];
+                else decoded += value[i];
+            }
+            if (!RewriteScenePath(decoded, file, root, oldPath, destination, uniqueName, error))
+            { if (!error.empty()) return text; continue; }
+            const auto oldName = oldPath.filename().string();
+            if (value.size() < oldName.size() || value.compare(value.size()-oldName.size(), oldName.size(), oldName) != 0)
+            { error = "Unsupported escaped scene name in " + file.string(); return text; }
+            value.replace(value.size()-oldName.size(), oldName.size(), destination.filename().string());
+            const auto start = static_cast<std::size_t>(m.position(group));
+            result.append(text, previous, start - previous);
+            result += value;
+            previous = start + static_cast<std::size_t>(m.length(group));
+        }
+        result.append(text, previous, std::string::npos);
+        if (cpp) return result;
+
+        // Formats de text simples: una ruta per linia o camp key=value/key: value.
+        static const std::regex plain(R"rx(^([\t ]*(?:[A-Za-z_][A-Za-z0-9_.-]*[\t ]*[:=][\t ]*)?)([^\r\n"'{}\[\]<>;,]+?)([\t ]*\r?$))rx",
+            std::regex_constants::ECMAScript | std::regex_constants::multiline);
+        std::string revised;
+        previous = 0;
+        for (std::sregex_iterator it(result.begin(), result.end(), plain), end; it != end; ++it)
+        {
+            const auto& m = *it;
+            std::string value = m[2].str();
+            if (!RewriteScenePath(value, file, root, oldPath, destination, uniqueName, error))
+            { if (!error.empty()) return text; continue; }
+            const auto start = static_cast<std::size_t>(m.position(2));
+            revised.append(result, previous, start - previous);
+            revised += value;
+            previous = start + static_cast<std::size_t>(m.length(2));
+        }
+        revised.append(result, previous, std::string::npos);
+        return revised;
+    }
+
+    bool PrepareSceneRename(const fs::path& root, const fs::path& oldPath,
+                            const fs::path& destination, std::vector<ScriptRenameEdit>& edits,
+                            bool& codeChanged, std::string& error)
+    {
+        std::vector<fs::path> files;
+        std::error_code ec;
+        const auto project = root.parent_path();
+        std::size_t sameName = 0;
+        fs::recursive_directory_iterator it(project, ec), end;
+        for (; !ec && it != end; it.increment(ec))
+        {
+            const auto path = it->path();
+            const auto status = it->symlink_status(ec);
+            if (ec) break;
+            const auto relative = path.lexically_relative(root);
+            const bool inAssets = !relative.empty() && *relative.begin() != "..";
+            if (fs::is_directory(status) && !inAssets)
+            {
+                const auto name = AssetSearchLower(path.filename().string());
+                if ((!name.empty() && name[0] == '.') || name == "build" ||
+                    name == "cmakefiles" || name == "vendor" || name == "third_party" ||
+                    name == "node_modules" || name == "external" || name == "dependencies" ||
+                    name == "__pycache__" || name == "out" || name.rfind("cmake-build-", 0) == 0)
+                    it.disable_recursion_pending();
+            }
+            if (!fs::is_regular_file(status)) continue;
+            if (inAssets && path.filename() == oldPath.filename()) ++sameName;
+            if (IsSceneReferenceTextFile(path)) files.push_back(path);
+        }
+        if (ec) { error = "Could not scan project references: " + ec.message(); return false; }
+        for (const auto& candidate : {project.parent_path() / "Engine.projectFile",
+                                      project / "GraphicsEngine_GL" / "Engine.projectFile"})
+        {
+            ec.clear();
+            if (fs::is_regular_file(fs::symlink_status(candidate, ec)) && !ec &&
+                std::find(files.begin(), files.end(), candidate) == files.end()) files.push_back(candidate);
+        }
+        if (std::find(files.begin(), files.end(), oldPath) == files.end())
+        { error = "Could not locate scene to rename."; return false; }
+        for (const auto& file : files)
+        {
+            std::string content;
+            if (!ReadScriptRenameFile(file, content))
+            { error = "Could not read reference file: " + file.string(); return false; }
+            std::string revised = content;
+            if (IsSceneReferenceBinary(content))
+            {
+                // No coneixem el format binari del serialitzador: canviar la mida
+                // d'una cadena podria corrompre l'escena. Aturem si hi ha indicis.
+                if (content.find(oldPath.filename().string()) != std::string::npos)
+                { error = "Possible reference in binary file: " + file.string() +
+                    ". Rename cancelled; a format-aware scene serializer is required."; return false; }
+            }
+            else if (content.find(oldPath.filename().string()) != std::string::npos)
+            {
+                revised = RewriteSceneReferences(content, file, root, oldPath, destination, sameName == 1, error);
+                if (!error.empty()) return false;
+            }
+            if (revised != content && IsCppAsset(file)) codeChanged = true;
+            if (file == oldPath || revised != content)
+                edits.push_back({file, file == oldPath ? destination : file, std::move(revised)});
+        }
+        return true;
+    }
+
+    // Transacció de fitxers amb còpies de seguretat. Si falla una operació de disc,
+    // desfem els canvis previs; si no podem restaurar, conservem els .bak.
+    bool CommitScriptRename(const std::vector<ScriptRenameEdit>& edits, std::string& error,
+                            const std::function<bool()>& migrateScenes = {})
+    {
+        struct Stage { fs::path original, destination, temp, backup; bool written = false, backed = false, installed = false; };
+        std::vector<Stage> stages;
+        std::error_code ec;
+        for (const auto& edit : edits)
+        {
+            Stage s{edit.original, edit.destination, edit.original.string() + ".script_rename.tmp", edit.original.string() + ".script_rename.bak"};
+            if (AssetPathOccupied(s.temp, ec) || ec || AssetPathOccupied(s.backup, ec) || ec ||
+                (s.original != s.destination && (AssetPathOccupied(s.destination, ec) || ec)))
+            { error = "Rename destination or recovery file already exists: " + s.original.string(); return false; }
+            stages.push_back(std::move(s));
+        }
+        auto rollback = [&]()
+        {
+            for (auto it = stages.rbegin(); it != stages.rend(); ++it)
+            {
+                std::error_code restoreEc;
+                if (it->installed)
+                {
+                    fs::remove(it->destination, restoreEc);
+                    if (restoreEc) { error += " Could not remove: " + it->destination.string(); continue; }
+                }
+                if (it->backed)
+                {
+                    fs::rename(it->backup, it->original, restoreEc);
+                    if (restoreEc) error += " Recovery backup: " + it->backup.string();
+                }
+                if (it->written) { restoreEc.clear(); fs::remove(it->temp, restoreEc); }
+            }
+        };
+        for (std::size_t i = 0; i < stages.size(); ++i)
+        {
+            auto& s = stages[i];
+            std::ofstream out(s.temp, std::ios::binary | std::ios::trunc);
+            s.written = true;
+            out.write(edits[i].content.data(), static_cast<std::streamsize>(edits[i].content.size()));
+            out.close();
+            if (!out) { error = "Could not stage: " + s.original.string(); rollback(); return false; }
+            const auto permissions = fs::status(s.original, ec).permissions();
+            if (!ec) fs::permissions(s.temp, permissions, ec);
+            if (ec) { error = "Could not preserve file permissions: " + ec.message(); rollback(); return false; }
+        }
+        for (auto& s : stages)
+        {
+            fs::rename(s.original, s.backup, ec);
+            if (ec) { error = "Could not back up: " + s.original.string() + ": " + ec.message(); rollback(); return false; }
+            s.backed = true;
+        }
+        for (auto& s : stages)
+        {
+            if (AssetPathOccupied(s.destination, ec) || ec)
+            { error = "Rename destination is no longer free: " + s.destination.string(); rollback(); return false; }
+            fs::rename(s.temp, s.destination, ec);
+            if (ec) { error = "Could not install: " + s.destination.string() + ": " + ec.message(); rollback(); return false; }
+            s.installed = true;
+            s.written = false;
+        }
+        // Conservem els backups del codi i manifest fins que acabi la migracio
+        // de les escenes. La funcio externa gestiona els seus propis fitxers.
+        if (migrateScenes)
+        {
+            bool migrated = false;
+            try { migrated = migrateScenes(); }
+            catch (const std::exception& e) { error = e.what(); }
+            catch (...) { error = "Unknown scene class rename error."; }
+            if (!migrated)
+            {
+                if (error.empty()) error = "Could not migrate scene component names.";
+                rollback();
+                error += " Script changes rolled back where possible. Check scene backups before retrying.";
+                return false;
+            }
+        }
+        for (auto& s : stages)
+        {
+            fs::remove(s.backup, ec);
+            if (ec) std::cerr << "[Script rename] Recovery file retained: " << s.backup << '\n';
+        }
+        return true;
+    }
+
     // Crea el fitxer d'una escena nova amb un GameObject inicial vàlid.
     // Conserva intacta l'escena actual mentre SaveWorld serialitza la nova.
     // Això evita generar un .sav amb zero GameObjects quan el carregador
@@ -736,11 +1602,13 @@ namespace
 ImguiController::ImguiController(
     WindowController* controller,
     FrameBufferController* frameBuffer,
-    WorldController* controllerWorld)
+    WorldController* controllerWorld,
+    RefactorEngine* refactorEngine)
     : windowController(controller),
       frameBufferController(frameBuffer),
       gameCameraFramebuffer(nullptr),
       worldController(controllerWorld),
+      refactorEngineController(refactorEngine),
       window(nullptr),
       selectedGameObject(nullptr)
 {
@@ -1762,13 +2630,17 @@ update_status ImguiController::PostUpdate()
     ImGui::TextDisabled("  /  Project files");
     ImGui::Separator();
 
-    static char searchBuffer[128] = "";
     ImGui::SetNextItemWidth(std::max(1.0f, std::min(300.0f, ImGui::GetContentRegionAvail().x)));
     ImGui::InputTextWithHint(
         "##AssetSearch",
         "Search files...",
-        searchBuffer,
-        IM_ARRAYSIZE(searchBuffer));
+        g_assetSearch,
+        IM_ARRAYSIZE(g_assetSearch));
+    if (g_assetSearch[0] != '\0')
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Clear##AssetSearch")) g_assetSearch[0] = '\0';
+    }
 
     ImGui::Spacing();
 
@@ -1813,6 +2685,11 @@ void ImguiController::DrawAssetBrowser()
     static fs::path currentDir;
     static fs::path selectedEntry;
     static fs::path pendingDelete;
+    static fs::path copiedAsset;
+    static fs::path pendingRename;
+    static std::array<char, 1024> renameBuffer{};
+    bool pasteRequested = false;
+    bool renameRequested = false;
 
     static char folderName[256] = "";
     static char componentName[256] = "";
@@ -1840,6 +2717,56 @@ void ImguiController::DrawAssetBrowser()
         currentDir = rootDir;
         initialized = true;
     }
+
+    // Check whether a path is inside the Assets directory
+    auto isInsideAssets = [&](const fs::path& path) -> bool
+    {
+        std::error_code ec;
+        fs::path resolved = fs::weakly_canonical(path, ec);
+
+        if (ec)
+            return false;
+
+        auto rootIt = rootDir.begin();
+        auto pathIt = resolved.begin();
+
+        for (; rootIt != rootDir.end(); ++rootIt, ++pathIt)
+        {
+            if (pathIt == resolved.end() || *rootIt != *pathIt)
+                return false;
+        }
+
+        return true;
+    };
+
+    // La carpeta pot haver desaparegut o haver-se mogut externament.
+    std::error_code directoryEc;
+    if (!isInsideAssets(currentDir) || !fs::is_directory(currentDir, directoryEc) || directoryEc)
+    {
+        currentDir = rootDir;
+        selectedEntry.clear();
+    }
+
+    auto isRegularAsset = [&](const fs::path& path)
+    {
+        std::error_code ec;
+        return !path.empty() && path != rootDir && isInsideAssets(path) &&
+            fs::is_regular_file(fs::symlink_status(path, ec)) && !ec;
+    };
+
+    auto requestRename = [&](const fs::path& path)
+    {
+        if (!isRegularAsset(path)) return;
+        const std::string name = path.filename().string();
+        if (name.size() >= renameBuffer.size())
+        {
+            errorMessage = "File name is too long.";
+            return;
+        }
+        pendingRename = path;
+        std::snprintf(renameBuffer.data(), renameBuffer.size(), "%s", name.c_str());
+        renameRequested = true;
+    };
 
     ImGui::TextDisabled("Drop files from your desktop to import into this folder.");
 
@@ -1872,27 +2799,6 @@ void ImguiController::DrawAssetBrowser()
             std::cerr << "[Asset Browser] Importat: " << destination << '\n';
         }
     }
-
-    // Check whether a path is inside the Assets directory
-    auto isInsideAssets = [&](const fs::path& path) -> bool
-    {
-        std::error_code ec;
-        fs::path resolved = fs::weakly_canonical(path, ec);
-
-        if (ec)
-            return false;
-
-        auto rootIt = rootDir.begin();
-        auto pathIt = resolved.begin();
-
-        for (; rootIt != rootDir.end(); ++rootIt, ++pathIt)
-        {
-            if (pathIt == resolved.end() || *rootIt != *pathIt)
-                return false;
-        }
-
-        return true;
-    };
 
     // Validate a C++ class identifier
     auto isValidClassName = [](const std::string& name) -> bool
@@ -1954,10 +2860,6 @@ void ImguiController::DrawAssetBrowser()
 
         return true;
     };
-
-    // Keep navigation restricted to Assets
-    if (!isInsideAssets(currentDir))
-        currentDir = rootDir;
 
     // Navigation toolbar
     if (ImGui::Button("<"))
@@ -2025,6 +2927,16 @@ void ImguiController::DrawAssetBrowser()
     ImGui::EndDisabled();
 
     ImGui::Separator();
+
+    // El porta-retalls és intern a l'Asset Browser i es manté en navegar.
+    ImGui::BeginDisabled(!isRegularAsset(copiedAsset));
+    if (ImGui::Button("Paste file")) pasteRequested = true;
+    ImGui::EndDisabled();
+    if (!copiedAsset.empty())
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Copied: %s", copiedAsset.filename().string().c_str());
+    }
 
     // Create scene dialog. SaveWorld writes the engine's actual scene format.
     if (ImGui::BeginPopupModal("CreateScene", nullptr,
@@ -2690,6 +3602,8 @@ void ImguiController::DrawAssetBrowser()
         ImGui::EndPopup();
     }
 
+    // Filtra en directe els fitxers i carpetes del directori actual.
+    const std::string lowerQuery = AssetSearchLower(g_assetSearch);
     // Read current directory contents
     std::vector<fs::directory_entry> entries;
     std::error_code ec;
@@ -2710,7 +3624,8 @@ void ImguiController::DrawAssetBrowser()
         // Ignore symbolic links
         if (!entry.is_symlink(entryEc) &&
             !entryEc &&
-            isInsideAssets(entry.path()))
+            isInsideAssets(entry.path()) &&
+            AssetMatchesSearch(entry.path(), lowerQuery))
         {
             entries.push_back(entry);
         }
@@ -2774,6 +3689,13 @@ void ImguiController::DrawAssetBrowser()
 
     // Scrollable asset content
     ImGui::BeginChild("AssetContent", ImVec2(0, 0), false);
+    if (entries.empty())
+        ImGui::TextDisabled("%s", lowerQuery.empty() ? "This folder is empty." : "No matching assets.");
+    const auto selectedVisible = [&]()
+    {
+        return std::any_of(entries.begin(), entries.end(), [&](const fs::directory_entry& entry)
+            { return entry.path() == selectedEntry; });
+    };
 
     constexpr float buttonWidth = 132.0f;
     constexpr float buttonHeight = 102.0f;
@@ -2828,11 +3750,14 @@ void ImguiController::DrawAssetBrowser()
             ImGui::EndDragDropSource();
         }
 
-        // Un clic selecciona l'asset i obre els fitxers compatibles.
+        // Un clic només selecciona; doble clic obre el fitxer (evita carregar
+        // una escena accidentalment quan es vol copiar o reanomenar).
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
-        {
             selectedEntry = path;
-            if (!isDirectory && isInsideAssets(path))
+        if (!isDirectory && ImGui::IsItemHovered() &&
+            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            if (isInsideAssets(path))
             {
                 std::string extension = path.extension().string();
                 std::transform(extension.begin(), extension.end(), extension.begin(),
@@ -2891,6 +3816,8 @@ void ImguiController::DrawAssetBrowser()
             }
         }
 
+        // Clic dret selecciona també l'asset sobre el qual s'actua.
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) selectedEntry = path;
         // Item context menu
         if (ImGui::BeginPopupContextItem("FileContext"))
         {
@@ -2903,6 +3830,14 @@ void ImguiController::DrawAssetBrowser()
                 }
             }
 
+            const bool regularFile = !isDirectory && isRegularAsset(path);
+            if (ImGui::MenuItem("Copy", "Ctrl+C", false, regularFile))
+                copiedAsset = path;
+            if (ImGui::MenuItem("Paste", "Ctrl+V", false, isRegularAsset(copiedAsset)))
+                pasteRequested = true;
+            if (ImGui::MenuItem("Rename", "F2", false, regularFile && canEditSceneFile))
+                requestRename(path);
+            ImGui::Separator();
             if (ImGui::MenuItem("Delete", nullptr, false, canEditSceneFile))
             {
                 pendingDelete = path;
@@ -2916,7 +3851,323 @@ void ImguiController::DrawAssetBrowser()
     }
 
     ImGui::Columns(1);
+
+    if (ImGui::BeginPopupContextWindow("AssetBackgroundContext",
+        ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+    {
+        if (ImGui::MenuItem("Paste", "Ctrl+V", false, isRegularAsset(copiedAsset)))
+            pasteRequested = true;
+        ImGui::EndPopup();
+    }
+
+    // Les dreceres només actuen amb el focus a la graella, no en un InputText.
+#if IMGUI_VERSION_NUM >= 18700
+    if (ImGui::IsWindowFocused() && !ImGui::IsAnyItemActive() &&
+        !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        if ((io.KeyCtrl || io.KeySuper) && !io.KeyAlt)
+        {
+            if (ImGui::IsKeyPressed(ImGuiKey_C, false) && selectedVisible() &&
+                isRegularAsset(selectedEntry)) copiedAsset = selectedEntry;
+            if (ImGui::IsKeyPressed(ImGuiKey_V, false)) pasteRequested = true;
+        }
+        if (canEditSceneFile && ImGui::IsKeyPressed(ImGuiKey_F2, false) && selectedVisible())
+            requestRename(selectedEntry);
+    }
+#endif
     ImGui::EndChild();
+
+    // Canvis al disc després de recórrer la graella.
+    if (pasteRequested)
+    {
+        if (!isRegularAsset(copiedAsset))
+            errorMessage = "The copied file no longer exists.";
+        else if (!isInsideAssets(currentDir))
+            errorMessage = "Invalid destination folder.";
+        else
+        {
+            std::error_code copyEc;
+            const fs::path destination = CopyAssetFile(copiedAsset, currentDir, copyEc);
+            if (copyEc || destination.empty())
+                errorMessage = "Could not copy file: " + copyEc.message();
+            else
+            {
+                selectedEntry = destination;
+                // Mostra la còpia encara que el filtre anterior no hi coincideixi.
+                if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
+            }
+        }
+    }
+
+    if (renameRequested) ImGui::OpenPopup("RenameAsset");
+    if (ImGui::BeginPopupModal("RenameAsset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextWrapped("Rename '%s'", pendingRename.filename().string().c_str());
+        const bool scriptRename = IsPairedScript(pendingRename);
+        if (scriptRename)
+        {
+            ImGui::TextWrapped("The .h/.cpp files, C++ class, constructors, destructors, GetTypeName, includes and Engine.projectFile registration will be updated.");
+            ImGui::TextWrapped("Saved scene component names will also be migrated by RefactorEngine. Keep a backup before renaming.");
+        }
+        else if (AssetSearchLower(pendingRename.extension().string()) == ".sav")
+        {
+            ImGui::TextWrapped("Literal scene references in project text files will be updated.");
+            ImGui::TextWrapped("C++ changes require a reload. Binary references cannot be rewritten safely.");
+            ImGui::TextWrapped("If the open scene's saved references change, reload it before saving again.");
+        }
+        else
+            ImGui::TextWrapped("References in other saved scenes or asset files are not updated automatically.");
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool submitted = ImGui::InputText("##NewAssetName", renameBuffer.data(),
+            renameBuffer.size(), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        ImGui::BeginDisabled(!canEditSceneFile);
+        const bool renameClicked = ImGui::Button("Rename");
+        ImGui::EndDisabled();
+        if ((submitted || renameClicked) && canEditSceneFile)
+        {
+            const std::string name = renameBuffer.data();
+            const fs::path oldPath = pendingRename;
+            const fs::path destination = oldPath.parent_path() / fs::path(name);
+            std::error_code renameEc;
+            if (!isRegularAsset(oldPath) || !IsPortableAssetFilename(name) || !isInsideAssets(destination))
+                errorMessage = "Invalid file name or path.";
+            else if (scriptRename)
+            {
+                // Accepta DoorLogic2 o DoorLogic2.cpp/.h; cada fitxer conserva la seva extensió.
+                const fs::path typedName(name);
+                const std::string newStem = IsPairedScript(typedName) ? typedName.stem().string() : name;
+                if (!isValidClassName(newStem) || !IsPortableAssetFilename(newStem + ".h"))
+                    errorMessage = "Enter a valid C++ script name (with or without .h/.cpp).";
+                else
+                {
+                    errorMessage.clear();
+                    ScriptRenamePaths moves;
+                    std::vector<ScriptRenameEdit> edits;
+                    std::unordered_set<std::string> oldSceneClassNames;
+                    if (refactorEngineController == nullptr)
+                        errorMessage = "RefactorEngine is not available. No scripts renamed.";
+                    else if (g_activeScenePath.empty())
+                        errorMessage = "Open or create a scene before renaming a script (reload requires a scene backup).";
+                    else if (PrepareScriptRename(rootDir, oldPath, newStem, moves, edits,
+                                                 errorMessage, oldSceneClassNames) && !edits.empty())
+                    {
+                        // No canviem el codi si el backup necessari per al hot reload falla.
+                        bool saved = false;
+                        try { saved = worldController->SaveWorld(g_activeScenePath.string(), true); }
+                        catch (const std::exception& e) { errorMessage = e.what(); }
+                        catch (...) { errorMessage = "Unknown scene backup error."; }
+                        if (!saved && errorMessage.empty()) errorMessage = "Could not create scene backup. No scripts renamed.";
+                        const auto migrateScenes = [&]() -> bool
+                        {
+                            // Ordre estable; no passem extensions ni noms de fitxer.
+                            std::vector<std::string> oldNames(oldSceneClassNames.begin(),
+                                                              oldSceneClassNames.end());
+                            std::sort(oldNames.begin(), oldNames.end());
+                            for (const auto& oldName : oldNames)
+                            {
+                                if (oldName == newStem) continue;
+                                if (!refactorEngineController->RenameAllClassesFromScenes(oldName, newStem))
+                                {
+                                    errorMessage = "Could not rename scene component '" + oldName +
+                                                   "' to '" + newStem + "'.";
+                                    return false;
+                                }
+                            }
+                            return true;
+                        };
+                        if (saved && CommitScriptRename(edits, errorMessage, migrateScenes))
+                        {
+                            for (const auto& move : moves)
+                            {
+                                if (copiedAsset == move.first) copiedAsset = move.second;
+                                if (oldPath == move.first) selectedEntry = move.second;
+                            }
+                            if (!AssetMatchesSearch(selectedEntry, lowerQuery)) g_assetSearch[0] = '\0';
+                            for (const auto& edit : edits)
+                                if (AssetSearchLower(edit.original.filename().string()) == "engine.projectfile")
+                                    std::cerr << "[Script rename] Updated manifest: " << edit.original << '\n';
+                            CurrentSceneName = g_activeScenePath.string();
+                            PerformRestartWithBackup = true;
+                        }
+                    }
+                }
+            }
+            else if (oldPath != destination && AssetSearchLower(oldPath.extension().string()) == ".sav")
+            {
+                if (AssetSearchLower(destination.extension().string()) != ".sav")
+                    errorMessage = "Scenes must keep the .sav extension.";
+                else if (AssetPathOccupied(destination, renameEc) || renameEc)
+                    errorMessage = renameEc ? renameEc.message() : "A file with that name already exists.";
+                else
+                {
+                    errorMessage.clear();
+                    std::vector<ScriptRenameEdit> edits;
+                    bool codeChanged = false;
+                    bool prepared = false;
+                    try { prepared = PrepareSceneRename(rootDir, oldPath, destination, edits, codeChanged, errorMessage); }
+                    catch (const std::exception& e) { errorMessage = e.what(); }
+                    if (prepared)
+                    {
+                        // No generem un backup de l'escena en memoria si la seva
+                        // versio desada ha canviat: restauraria les rutes antigues.
+                        bool activeReferencesChanged = false;
+                        std::error_code activeEc;
+                        const auto activeAbsolute = g_activeScenePath.empty() ? fs::path{} :
+                            fs::absolute(g_activeScenePath, activeEc).lexically_normal();
+                        if (!activeEc && !activeAbsolute.empty())
+                        {
+                            for (const auto& edit : edits)
+                            {
+                                if (edit.original != activeAbsolute) continue;
+                                std::string before;
+                                if (!ReadScriptRenameFile(edit.original, before))
+                                { errorMessage = "Could not verify the open scene before rename."; break; }
+                                activeReferencesChanged = before != edit.content;
+                            }
+                        }
+                        if (codeChanged && g_activeScenePath.empty())
+                            errorMessage = "Open a scene before renaming a scene referenced by C++ (reload needs a backup).";
+                        if (errorMessage.empty() && CommitScriptRename(edits, errorMessage))
+                        {
+                            const auto updateScenePath = [&](fs::path& value)
+                            {
+                                if (value.empty()) return;
+                                std::error_code ec;
+                                const auto absolute = fs::absolute(value, ec).lexically_normal();
+                                if (!ec && absolute == oldPath) value = destination;
+                            };
+                            updateScenePath(g_activeScenePath);
+                            updateScenePath(g_playBackupScenePath);
+                            fs::path pendingScene(worldController->SceneToLoad);
+                            updateScenePath(pendingScene);
+                            worldController->SceneToLoad = pendingScene.string();
+                            fs::path restartScene(CurrentSceneName);
+                            updateScenePath(restartScene);
+                            CurrentSceneName = restartScene.string();
+                            if (copiedAsset == oldPath) copiedAsset = destination;
+                            selectedEntry = destination;
+                            if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
+                            if (activeReferencesChanged)
+                            {
+                                errorMessage = "Scene references updated on disk. Reload the open scene before saving or reloading C++ (unsaved changes may be lost).";
+                            }
+                            else if (codeChanged)
+                            {
+                                // Backup amb la ruta NOVA si l'escena oberta era la reanomenada.
+                                bool saved = false;
+                                try { saved = worldController->SaveWorld(g_activeScenePath.string(), true); }
+                                catch (const std::exception& e) { errorMessage = e.what(); }
+                                catch (...) { errorMessage = "Unknown scene backup error."; }
+                                if (saved)
+                                {
+                                    CurrentSceneName = g_activeScenePath.string();
+                                    PerformRestartWithBackup = true;
+                                }
+                                else
+                                    errorMessage = "Scene renamed, but reload backup failed. Save and reload manually. " + errorMessage;
+                            }
+                        }
+                    }
+                }
+            }
+            else if (oldPath != destination)
+            {
+                if (AssetPathOccupied(destination, renameEc) || renameEc)
+                    errorMessage = renameEc ? renameEc.message() : "A file with that name already exists.";
+                else
+                {
+                    // No es poden reanomenar components C++ registrats com si fossin
+                    // assets normals: també caldria modificar la classe i els includes.
+                    const std::string ext = AssetSearchLower(oldPath.extension().string());
+                    if (ext == ".h" || ext == ".hpp" || ext == ".cpp" || ext == ".c" || ext == ".cc" || ext == ".cxx" || ext == ".hh" || ext == ".hxx")
+                    {
+                        const fs::path projectRoot = rootDir.parent_path();
+                        const std::vector<fs::path> candidates = {
+                            projectRoot / "Engine.projectFile",
+                            projectRoot.parent_path() / "Engine.projectFile",
+                            projectRoot / "GraphicsEngine_GL" / "Engine.projectFile"};
+                        fs::path manifest;
+                        for (const auto& candidate : candidates)
+                        {
+                            std::error_code ec;
+                            if (fs::is_regular_file(candidate, ec) && !ec)
+                            { manifest = candidate; break; }
+                        }
+                        std::ifstream input(manifest, std::ios::binary);
+                        std::string original((std::istreambuf_iterator<char>(input)),
+                                              std::istreambuf_iterator<char>()), unused;
+                        bool registered = false;
+                        if (!input.is_open() || input.bad() || !BuildManifestAfterDeletion(original,
+                            manifest.parent_path(), oldPath.lexically_normal(), false, unused, registered))
+                            errorMessage = "Could not verify C++ registration in Engine.projectFile.";
+                        else if (registered)
+                            errorMessage = "Registered C++ components must be renamed in code and Engine.projectFile.";
+                    }
+                    if (errorMessage.empty())
+                    {
+                        // Compare before rename: the active scene path may be relative.
+                        std::error_code sceneEc;
+                        const bool activeScene = !g_activeScenePath.empty() &&
+                            fs::weakly_canonical(g_activeScenePath, sceneEc) == oldPath && !sceneEc;
+                        if (activeScene && AssetSearchLower(destination.extension().string()) != ".sav")
+                            errorMessage = "The active scene must keep its .sav extension.";
+                        else
+                        {
+                            fs::rename(oldPath, destination, renameEc);
+                            if (renameEc) errorMessage = "Could not rename file: " + renameEc.message();
+                            else
+                            {
+                                if (activeScene) g_activeScenePath = destination;
+                                if (copiedAsset == oldPath) copiedAsset = destination;
+                                selectedEntry = destination;
+                                if (!AssetMatchesSearch(destination, lowerQuery)) g_assetSearch[0] = '\0';
+
+                                // Actualitza les rutes dels components coneguts de l'escena oberta.
+                                const auto updatePath = [&](std::string& value)
+                                {
+                                    if (value.empty()) return;
+                                    const fs::path assetPath(value);
+                                    const fs::path absolute = (rootDir / assetPath).lexically_normal();
+                                    if (absolute == oldPath)
+                                        value = assetPath.is_absolute() ? destination.generic_string() :
+                                            destination.lexically_relative(rootDir).generic_string();
+                                };
+                                if (worldController != nullptr)
+                                {
+                                    for (GameObject* object : worldController->GameObjects)
+                                    {
+                                        if (!object) continue;
+                                        for (Component* component : object->GetFullComponentsList())
+                                        {
+                                            if (auto* model = dynamic_cast<Model*>(component))
+                                            {
+                                                updatePath(model->FileName);
+                                                updatePath(model->TextureName);
+                                            }
+                                            if (auto* ui = dynamic_cast<UIComponent*>(component)) updatePath(ui->uiFilePath);
+                                            if (auto* audio = dynamic_cast<AudioSource*>(component)) updatePath(audio->audioPath);
+                                        }
+                                    }
+                                    g_modelEditorStates.clear();
+                                    g_uiEditorPaths.clear();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            pendingRename.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+        {
+            pendingRename.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
 
     // Delete confirmation dialog
     if (!pendingDelete.empty() &&
@@ -3175,6 +4426,7 @@ bool ImguiController::CleanUp()
     g_uiEditorPaths.clear();
     g_playBackupScenePath.clear();
     g_externalFileDrops.clear();
+    g_assetSearch[0] = '\0';
     if (window != nullptr)
     {
         glfwSetDropCallback(window, g_previousDropCallback);

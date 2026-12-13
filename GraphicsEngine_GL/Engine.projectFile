@@ -68,10 +68,10 @@
       "source": "cmake-build-debug/Assets/newcomponent.cpp"
     },
     {
-      "class": "CameraComponentd",
-      "name": "CameraComponentd",
-      "header": "cmake-build-debug/Assets/CameraComponentd.h",
-      "source": "cmake-build-debug/Assets/CameraComponentd.cpp"
+      "class": "CameraComponentodfaakkkggdggdfg",
+      "name": "CameraComponentodfaakkkggdggdfg",
+      "header": "cmake-build-debug/Assets/CameraComponentodfaakkkggdggdfg.h",
+      "source": "cmake-build-debug/Assets/CameraComponentodfaakkkggdggdfg.cpp"
     },
     {
       "class": "UIComponentA",

@@ -14,6 +14,7 @@
 #include "Controllers/Camera/FrameBufferController.h"
 #include "Engine/EngineController.h"
 #include "GameUI/GameUIController.h"
+#include "Refactor/RefactorEngine.h"
 
 int main()
 {
@@ -43,10 +44,13 @@ int main()
 
     worldController->SceneToLoad = LastLoadedWorld;
 
+    auto* refactorEngineController = new RefactorEngine();
+
     auto* imguiController = new ImguiController(
         windowController,
         frameBufferController,
-        worldController
+        worldController,
+        refactorEngineController
     );
 
     auto* engineController =

@@ -14,6 +14,8 @@
 #include <cstring>
 #include <system_error>
 
+#include "Refactor/RefactorEngine.h"
+
 class GameObject;
 class Component;
 class WorldController;
@@ -23,7 +25,7 @@ namespace fs = std::filesystem;
 class ImguiController : public Controller
 {
 public:
-    ImguiController(WindowController* controller, FrameBufferController* frameBuffer, WorldController* controllerWorld);
+    ImguiController(WindowController* controller, FrameBufferController* frameBuffer, WorldController* controllerWorld, RefactorEngine* refactorEngine);
     ~ImguiController();
 
     bool Init() override;
@@ -55,4 +57,5 @@ private:
     GameObject* selectedGameObject = nullptr;
     GLFWwindow* window;
     FrameBufferController* gameCameraFramebuffer;
+    RefactorEngine* refactorEngineController;
 };
