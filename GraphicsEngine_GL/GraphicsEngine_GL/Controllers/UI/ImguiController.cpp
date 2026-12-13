@@ -166,7 +166,7 @@ namespace
                           ImVec2(pos.x + size.x, pos.y + size.y * 0.5f), color, 1.0f);
     }
 
-    // Appearance: consistent dark slate with cool-blue accents.
+    // Tema negre neutre: el color es reserva per als estats i tipus d'asset.
     void ApplyEditorStyle()
     {
         ImGuiStyle& st = ImGui::GetStyle();
@@ -174,44 +174,105 @@ namespace
         st.FramePadding = ImVec2(10, 7);
         st.ItemSpacing = ImVec2(9, 8);
         st.ItemInnerSpacing = ImVec2(8, 5);
-        st.WindowRounding = 9.0f;
-        st.ChildRounding = 8.0f;
-        st.FrameRounding = 6.0f;
-        st.PopupRounding = 8.0f;
-        st.ScrollbarRounding = 7.0f;
-        st.GrabRounding = 6.0f;
+        st.WindowRounding = 5.0f;
+        st.ChildRounding = 4.0f;
+        st.FrameRounding = 4.0f;
+        st.PopupRounding = 5.0f;
+        st.ScrollbarRounding = 5.0f;
+        st.GrabRounding = 4.0f;
         st.WindowBorderSize = 0.0f;
         st.ChildBorderSize = 1.0f;
         st.FrameBorderSize = 0.0f;
         st.ScrollbarSize = 11.0f;
         ImVec4* c = st.Colors;
-        c[ImGuiCol_Text] = ImVec4(.90f,.93f,.97f,1);
-        c[ImGuiCol_TextDisabled] = ImVec4(.50f,.56f,.66f,1);
-        c[ImGuiCol_WindowBg] = ImVec4(.075f,.090f,.125f,1);
-        c[ImGuiCol_ChildBg] = ImVec4(.094f,.113f,.153f,1);
-        c[ImGuiCol_PopupBg] = ImVec4(.11f,.13f,.18f,1);
-        c[ImGuiCol_Border] = ImVec4(.18f,.22f,.30f,1);
-        c[ImGuiCol_FrameBg] = ImVec4(.14f,.17f,.23f,1);
-        c[ImGuiCol_FrameBgHovered] = ImVec4(.20f,.25f,.34f,1);
-        c[ImGuiCol_FrameBgActive] = ImVec4(.24f,.30f,.41f,1);
-        c[ImGuiCol_TitleBg] = ImVec4(.09f,.11f,.16f,1);
-        c[ImGuiCol_TitleBgActive] = ImVec4(.12f,.16f,.23f,1);
-        c[ImGuiCol_MenuBarBg] = ImVec4(.10f,.13f,.18f,1);
-        c[ImGuiCol_Button] = ImVec4(.17f,.21f,.29f,1);
-        c[ImGuiCol_ButtonHovered] = ImVec4(.23f,.32f,.46f,1);
-        c[ImGuiCol_ButtonActive] = ImVec4(.24f,.41f,.66f,1);
-        c[ImGuiCol_Header] = ImVec4(.17f,.27f,.40f,1);
-        c[ImGuiCol_HeaderHovered] = ImVec4(.23f,.36f,.53f,1);
-        c[ImGuiCol_HeaderActive] = ImVec4(.28f,.44f,.65f,1);
-        c[ImGuiCol_Separator] = ImVec4(.18f,.22f,.30f,1);
-        c[ImGuiCol_CheckMark] = ImVec4(.43f,.71f,.98f,1);
-        c[ImGuiCol_SliderGrab] = ImVec4(.35f,.60f,.91f,1);
-        c[ImGuiCol_SliderGrabActive] = ImVec4(.49f,.73f,1,1);
-        c[ImGuiCol_ResizeGrip] = ImVec4(.32f,.55f,.87f,.3f);
-        c[ImGuiCol_ResizeGripHovered] = ImVec4(.32f,.55f,.87f,.7f);
-        c[ImGuiCol_ResizeGripActive] = ImVec4(.32f,.55f,.87f,1);
-        c[ImGuiCol_ScrollbarBg] = ImVec4(.08f,.10f,.14f,1);
-        c[ImGuiCol_ScrollbarGrab] = ImVec4(.24f,.28f,.37f,1);
+
+        // Neutralitza també les pestanyes i la resta de colors de la versió
+        // d'ImGui instal·lada, sense dependre d'enums específics de versió.
+        for (int i = 0; i < ImGuiCol_COUNT; ++i)
+        {
+            const float gray = c[i].x * .2126f + c[i].y * .7152f + c[i].z * .0722f;
+            c[i].x = c[i].y = c[i].z = gray;
+        }
+
+        c[ImGuiCol_Text]                  = ImVec4(.94f,.94f,.94f,1);
+        c[ImGuiCol_TextDisabled]          = ImVec4(.52f,.52f,.52f,1);
+        c[ImGuiCol_WindowBg]              = ImVec4(.025f,.025f,.025f,1);
+        c[ImGuiCol_ChildBg]               = ImVec4(.055f,.055f,.055f,1);
+        c[ImGuiCol_PopupBg]               = ImVec4(.085f,.085f,.085f,1);
+        c[ImGuiCol_Border]                = ImVec4(.20f,.20f,.20f,1);
+        c[ImGuiCol_BorderShadow]          = ImVec4(0,0,0,0);
+        c[ImGuiCol_FrameBg]               = ImVec4(.12f,.12f,.12f,1);
+        c[ImGuiCol_FrameBgHovered]        = ImVec4(.19f,.19f,.19f,1);
+        c[ImGuiCol_FrameBgActive]         = ImVec4(.25f,.25f,.25f,1);
+        c[ImGuiCol_TitleBg]               = ImVec4(.045f,.045f,.045f,1);
+        c[ImGuiCol_TitleBgActive]         = ImVec4(.10f,.10f,.10f,1);
+        c[ImGuiCol_TitleBgCollapsed]      = ImVec4(.045f,.045f,.045f,1);
+        c[ImGuiCol_MenuBarBg]             = ImVec4(.075f,.075f,.075f,1);
+        c[ImGuiCol_Button]                = ImVec4(.15f,.15f,.15f,1);
+        c[ImGuiCol_ButtonHovered]         = ImVec4(.24f,.24f,.24f,1);
+        c[ImGuiCol_ButtonActive]          = ImVec4(.34f,.34f,.34f,1);
+        c[ImGuiCol_Header]                = ImVec4(.15f,.15f,.15f,1);
+        c[ImGuiCol_HeaderHovered]         = ImVec4(.23f,.23f,.23f,1);
+        c[ImGuiCol_HeaderActive]          = ImVec4(.31f,.31f,.31f,1);
+        c[ImGuiCol_Separator]             = ImVec4(.23f,.23f,.23f,1);
+        c[ImGuiCol_SeparatorHovered]      = ImVec4(.55f,.55f,.55f,1);
+        c[ImGuiCol_SeparatorActive]       = ImVec4(.80f,.80f,.80f,1);
+        c[ImGuiCol_CheckMark]             = ImVec4(.90f,.90f,.90f,1);
+        c[ImGuiCol_SliderGrab]            = ImVec4(.53f,.53f,.53f,1);
+        c[ImGuiCol_SliderGrabActive]      = ImVec4(.80f,.80f,.80f,1);
+        c[ImGuiCol_ResizeGrip]            = ImVec4(.45f,.45f,.45f,.3f);
+        c[ImGuiCol_ResizeGripHovered]     = ImVec4(.60f,.60f,.60f,.8f);
+        c[ImGuiCol_ResizeGripActive]      = ImVec4(.85f,.85f,.85f,1);
+        c[ImGuiCol_ScrollbarBg]           = ImVec4(.045f,.045f,.045f,1);
+        c[ImGuiCol_ScrollbarGrab]         = ImVec4(.25f,.25f,.25f,1);
+        c[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(.37f,.37f,.37f,1);
+        c[ImGuiCol_ScrollbarGrabActive]   = ImVec4(.50f,.50f,.50f,1);
+    }
+
+    enum class PlaybackIcon { Play, Pause, Stop };
+
+    // Botó ImGui real amb un pictograma vectorial centrat, sense text visible.
+    // Conserva els clics, focus i estats disabled, sense textures ni fitxers PNG.
+    bool PlaybackIconButton(const char* id, PlaybackIcon icon, const char* tooltip)
+    {
+        const float height = ImGui::GetFrameHeight();
+        const bool pressed = ImGui::Button(id, ImVec2(height * 1.5f, height));
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        const ImVec2 center((min.x + max.x) * .5f, (min.y + max.y) * .5f);
+        const float r = height * .25f;
+        // GetColorU32 aplica l'alpha de l'estil, inclòs BeginDisabled().
+        const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->PushClipRect(min, max, true);
+
+        switch (icon)
+        {
+            case PlaybackIcon::Play:
+                draw->AddTriangleFilled(
+                    ImVec2(center.x - r * .70f, center.y - r),
+                    ImVec2(center.x - r * .70f, center.y + r),
+                    ImVec2(center.x + r, center.y), color);
+                break;
+            case PlaybackIcon::Pause:
+                draw->AddRectFilled(
+                    ImVec2(center.x - r * .82f, center.y - r),
+                    ImVec2(center.x - r * .24f, center.y + r), color, 1.0f);
+                draw->AddRectFilled(
+                    ImVec2(center.x + r * .24f, center.y - r),
+                    ImVec2(center.x + r * .82f, center.y + r), color, 1.0f);
+                break;
+            case PlaybackIcon::Stop:
+                draw->AddRectFilled(
+                    ImVec2(center.x - r * .85f, center.y - r * .85f),
+                    ImVec2(center.x + r * .85f, center.y + r * .85f), color, 1.0f);
+                break;
+        }
+        draw->PopClipRect();
+
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", tooltip);
+        return pressed;
     }
 
     ImU32 AssetColor(const fs::path& path, bool directory)
@@ -865,7 +926,8 @@ update_status ImguiController::PostUpdate()
             // PLAY: només creem el backup en passar de STOPPED a RUNNING.
             ImGui::BeginDisabled(status == RUNNING ||
                 (status == STOPPED && g_activeScenePath.empty()));
-            if (ImGui::Button("Play"))
+            if (PlaybackIconButton("##Play", PlaybackIcon::Play,
+                                   status == PAUSED ? "Resume" : "Play"))
             {
                 if (status == PAUSED)
                 {
@@ -896,13 +958,13 @@ update_status ImguiController::PostUpdate()
 
             // PAUSE: mantenim l'escena actual i el backup original.
             ImGui::BeginDisabled(status != RUNNING);
-            if (ImGui::Button("Pause"))
+            if (PlaybackIconButton("##Pause", PlaybackIcon::Pause, "Pause"))
                 status = PAUSED;
             ImGui::EndDisabled();
 
             // STOP: restaurem el mateix backup que es va crear en iniciar Play.
             ImGui::BeginDisabled(status == STOPPED || g_playBackupScenePath.empty());
-            if (ImGui::Button("Stop"))
+            if (PlaybackIconButton("##Stop", PlaybackIcon::Stop, "Stop"))
             {
                 const fs::path scenePath = g_playBackupScenePath;
                 status = PAUSED;
@@ -1012,7 +1074,7 @@ update_status ImguiController::PostUpdate()
     const std::string activeSceneName = g_activeScenePath.empty()
         ? "Cap escena oberta"
         : g_activeScenePath.filename().string();
-    ImGui::TextColored(ImVec4(.52f,.74f,1,1), "SCENE HIERARCHY");
+    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "SCENE HIERARCHY");
     ImGui::TextDisabled("%s", activeSceneName.c_str());
     if (!g_activeScenePath.empty() && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", g_activeScenePath.string().c_str());
@@ -1389,7 +1451,7 @@ update_status ImguiController::PostUpdate()
         layout.verticalGrip + layout.viewport + layout.verticalGrip, origin.y));
     ImGui::BeginChild("Inspector", ImVec2(layout.inspector, layout.upper), true);
 
-    ImGui::TextColored(ImVec4(.52f,.74f,1,1), "INSPECTOR");
+    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "INSPECTOR");
     ImGui::Separator();
 
     if (selectedGameObject == nullptr)
@@ -1467,7 +1529,7 @@ update_status ImguiController::PostUpdate()
 
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(.52f,.74f,1,1), "COMPONENTS");
+        ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "COMPONENTS");
         ImGui::Spacing();
 
         const auto& components =
@@ -1695,7 +1757,7 @@ update_status ImguiController::PostUpdate()
         ImVec2(layout.width, layout.assets),
         true);
 
-    ImGui::TextColored(ImVec4(.52f,.74f,1,1), "ASSET BROWSER");
+    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "ASSET BROWSER");
     ImGui::SameLine();
     ImGui::TextDisabled("  /  Project files");
     ImGui::Separator();
@@ -2733,8 +2795,8 @@ void ImguiController::DrawAssetBrowser()
 
         // The same ImGui button provides click, context menu and drag source.
         ImGui::PushStyleColor(ImGuiCol_Button, isSelected ?
-            ImVec4(.19f,.32f,.48f,1) : ImVec4(.12f,.15f,.21f,1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.20f,.28f,.39f,1));
+            ImVec4(.24f,.24f,.24f,1) : ImVec4(.105f,.105f,.105f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.19f,.19f,.19f,1));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 9.0f);
         ImGui::Button("##AssetTile", ImVec2(buttonWidth,buttonHeight));
         ImGui::PopStyleVar();
@@ -2743,7 +2805,7 @@ void ImguiController::DrawAssetBrowser()
         const ImVec2 tileMin = ImGui::GetItemRectMin();
         const ImVec2 tileMax = ImGui::GetItemRectMax();
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        const ImU32 border = isSelected ? IM_COL32(91,160,243,255) : IM_COL32(52,64,85,255);
+        const ImU32 border = isSelected ? IM_COL32(200,200,200,255) : IM_COL32(48,48,48,255);
         draw->AddRect(tileMin, tileMax, border, 9.0f, 0, isSelected ? 2.0f : 1.0f);
         DrawAssetIcon(draw, ImVec2((tileMin.x+tileMax.x)*.5f, tileMin.y+35.0f), 37.0f, path, isDirectory);
         std::string displayName = filename;
@@ -2753,7 +2815,7 @@ void ImguiController::DrawAssetBrowser()
         if (displayName != filename) displayName += "...";
         const ImVec2 textSize = ImGui::CalcTextSize(displayName.c_str());
         draw->AddText(ImVec2(tileMin.x+(buttonWidth-textSize.x)*.5f,tileMin.y+72.0f),
-            IM_COL32(221,230,241,255), displayName.c_str());
+            IM_COL32(230,230,230,255), displayName.c_str());
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s",path.filename().string().c_str());
 
         // Drag source: exporta la ruta del fitxer a l'Inspector.
