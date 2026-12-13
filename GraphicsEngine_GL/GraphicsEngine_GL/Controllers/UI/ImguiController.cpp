@@ -76,6 +76,96 @@ namespace
     std::unordered_map<Model*, ModelEditorState> g_modelEditorStates;
     std::unordered_map<UIComponent*, std::array<char, 512>> g_uiEditorPaths;
 
+    // Mides preferides dels panells (es conserven durant la sessió).
+    struct EditorPanelSizes
+    {
+        float hierarchy = 275.0f;
+        float inspector = 340.0f;
+        float assets = 265.0f;
+    };
+
+    struct EditorPanelLayout
+    {
+        float width, height;
+        float verticalGrip, horizontalGrip;
+        float hierarchy, viewport, inspector, upper, assets;
+        float minHierarchy, minViewport, minInspector, minUpper, minAssets;
+    };
+
+    EditorPanelLayout CalculateEditorLayout(const ImVec2& available,
+                                            const EditorPanelSizes& preferred)
+    {
+        EditorPanelLayout l{};
+        // ImGui necessita una mida positiva fins i tot en finestres molt petites.
+        l.width = std::max(available.x, 16.0f);
+        l.height = std::max(available.y, 12.0f);
+        l.verticalGrip = std::min(8.0f, (l.width - 12.0f) * 0.5f);
+        l.horizontalGrip = std::min(8.0f, l.height - 8.0f);
+        const float usableWidth = l.width - 2.0f * l.verticalGrip;
+        const float usableHeight = l.height - l.horizontalGrip;
+
+        // Si es redueix molt la finestra, reduïm també els mínims dels panells.
+        const float widthScale = std::min(1.0f, (usableWidth - 12.0f) / 528.0f);
+        l.minHierarchy = 4.0f + 156.0f * widthScale;
+        l.minViewport = 4.0f + 196.0f * widthScale;
+        l.minInspector = 4.0f + 176.0f * widthScale;
+        const float heightScale = std::min(1.0f, (usableHeight - 8.0f) / 252.0f);
+        l.minUpper = 4.0f + 136.0f * heightScale;
+        l.minAssets = 4.0f + 116.0f * heightScale;
+
+        l.hierarchy = std::clamp(preferred.hierarchy, l.minHierarchy,
+            std::max(l.minHierarchy, usableWidth - l.minViewport - l.minInspector));
+        l.inspector = std::clamp(preferred.inspector, l.minInspector,
+            std::max(l.minInspector, usableWidth - l.hierarchy - l.minViewport));
+        l.viewport = usableWidth - l.hierarchy - l.inspector;
+        l.assets = std::clamp(preferred.assets, l.minAssets,
+            std::max(l.minAssets, usableHeight - l.minUpper));
+        l.upper = usableHeight - l.assets;
+        return l;
+    }
+
+    struct EditorSplitterInput
+    {
+        float delta = 0.0f;
+        bool hovered = false;
+        bool active = false;
+    };
+
+    // Només API pública d'ImGui: no requereix docking ni imgui_internal.h.
+    EditorSplitterInput HandleEditorSplitter(const char* id, const ImVec2& pos,
+                                             const ImVec2& size, bool vertical)
+    {
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::InvisibleButton(id, size);
+        EditorSplitterInput result;
+        result.hovered = ImGui::IsItemHovered();
+        result.active = ImGui::IsItemActive();
+        if (result.hovered || result.active)
+            ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeEW
+                                           : ImGuiMouseCursor_ResizeNS);
+        // No apliquem el moviment anterior al clic quan s'inicia l'arrossegament.
+        if (result.active && !ImGui::IsItemActivated())
+            result.delta = vertical ? ImGui::GetIO().MouseDelta.x
+                                    : ImGui::GetIO().MouseDelta.y;
+        return result;
+    }
+
+    void DrawEditorSplitter(const ImVec2& pos, const ImVec2& size,
+                            bool vertical, const EditorSplitterInput& input)
+    {
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImU32 color = ImGui::GetColorU32(input.active ? ImGuiCol_ResizeGripActive :
+            input.hovered ? ImGuiCol_ResizeGripHovered : ImGuiCol_Separator);
+        if (input.active || input.hovered)
+            draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), color, 3.0f);
+        else if (vertical)
+            draw->AddLine(ImVec2(pos.x + size.x * 0.5f, pos.y),
+                          ImVec2(pos.x + size.x * 0.5f, pos.y + size.y), color, 1.0f);
+        else
+            draw->AddLine(ImVec2(pos.x, pos.y + size.y * 0.5f),
+                          ImVec2(pos.x + size.x, pos.y + size.y * 0.5f), color, 1.0f);
+    }
+
     // Appearance: consistent dark slate with cool-blue accents.
     void ApplyEditorStyle()
     {
@@ -677,6 +767,8 @@ update_status ImguiController::PostUpdate()
         ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoCollapse |
         ImGuiWindowFlags_NoBringToFrontOnFocus |
+        ImGuiWindowFlags_NoScrollbar |
+        ImGuiWindowFlags_NoScrollWithMouse |
         ImGuiWindowFlags_MenuBar;
 
     if (worldController != nullptr && !worldController->SceneToLoad.empty())
@@ -862,22 +954,58 @@ update_status ImguiController::PostUpdate()
     }
 
     const ImVec2 available = ImGui::GetContentRegionAvail();
-    constexpr float hierarchyWidth = 275.0f;
-    constexpr float inspectorWidth = 340.0f;
-    constexpr float bottomHeight = 265.0f;
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    static EditorPanelSizes preferred;
+    EditorPanelLayout layout = CalculateEditorLayout(available, preferred);
 
-    const float upperHeight =
-        available.y > bottomHeight ? available.y - bottomHeight : 0.0f;
+    // Les tres zones d'arrossegament es processen abans de dibuixar els panells.
+    // Així la nova mida s'aplica al mateix frame i no se solapa amb els controls.
+    const EditorSplitterInput leftSplitter = HandleEditorSplitter(
+        "##HierarchySplitter", ImVec2(origin.x + layout.hierarchy, origin.y),
+        ImVec2(layout.verticalGrip, layout.upper), true);
+    const EditorSplitterInput rightSplitter = HandleEditorSplitter(
+        "##InspectorSplitter", ImVec2(origin.x + layout.hierarchy +
+            layout.verticalGrip + layout.viewport, origin.y),
+        ImVec2(layout.verticalGrip, layout.upper), true);
+    const EditorSplitterInput bottomSplitter = HandleEditorSplitter(
+        "##AssetsSplitter", ImVec2(origin.x, origin.y + layout.upper),
+        ImVec2(layout.width, layout.horizontalGrip), false);
 
-    ImGui::BeginChild(
-        "UpperArea",
-        ImVec2(available.x, upperHeight),
-        false);
+    // Moure un separador lateral només modifica els dos panells adjacents.
+    if (leftSplitter.delta != 0.0f)
+    {
+        preferred.hierarchy = std::clamp(layout.hierarchy + leftSplitter.delta,
+            layout.minHierarchy, std::max(layout.minHierarchy,
+                layout.hierarchy + layout.viewport - layout.minViewport));
+        preferred.inspector = layout.inspector;
+    }
+    if (rightSplitter.delta != 0.0f)
+    {
+        preferred.inspector = std::clamp(layout.inspector - rightSplitter.delta,
+            layout.minInspector, std::max(layout.minInspector,
+                layout.inspector + layout.viewport - layout.minViewport));
+        preferred.hierarchy = layout.hierarchy;
+    }
+    if (bottomSplitter.delta != 0.0f)
+    {
+        preferred.assets = std::clamp(layout.assets - bottomSplitter.delta,
+            layout.minAssets, std::max(layout.minAssets,
+                layout.assets + layout.upper - layout.minUpper));
+    }
+
+    layout = CalculateEditorLayout(available, preferred);
+    DrawEditorSplitter(ImVec2(origin.x + layout.hierarchy, origin.y),
+        ImVec2(layout.verticalGrip, layout.upper), true, leftSplitter);
+    DrawEditorSplitter(ImVec2(origin.x + layout.hierarchy + layout.verticalGrip +
+        layout.viewport, origin.y), ImVec2(layout.verticalGrip, layout.upper), true, rightSplitter);
+    DrawEditorSplitter(ImVec2(origin.x, origin.y + layout.upper),
+        ImVec2(layout.width, layout.horizontalGrip), false, bottomSplitter);
 
     // Scene hierarchy
+    ImGui::SetCursorScreenPos(origin);
     ImGui::BeginChild(
         "SceneHierarchy",
-        ImVec2(hierarchyWidth, 0.0f),
+        ImVec2(layout.hierarchy, layout.upper),
         true);
 
     // Mostra sempre el nom del fitxer .sav que tenim obert.
@@ -1159,16 +1287,10 @@ update_status ImguiController::PostUpdate()
     }
 
     ImGui::EndChild();
-    ImGui::SameLine();
 
     // Viewport: dues pestanyes independents, com a Unity.
-    float viewportWidth =
-        ImGui::GetContentRegionAvail().x - inspectorWidth;
-
-    if (viewportWidth < 100.0f)
-    {
-        viewportWidth = 100.0f;
-    }
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + layout.hierarchy +
+        layout.verticalGrip, origin.y));
 
     const ImGuiWindowFlags viewportFlags =
         ImGuiWindowFlags_NoScrollbar |
@@ -1176,7 +1298,7 @@ update_status ImguiController::PostUpdate()
 
     ImGui::BeginChild(
         "Viewport",
-        ImVec2(viewportWidth, 0.0f),
+        ImVec2(layout.viewport, layout.upper),
         true,
         viewportFlags);
 
@@ -1261,10 +1383,11 @@ update_status ImguiController::PostUpdate()
     }
 
     ImGui::EndChild();
-    ImGui::SameLine();
 
     // Inspector
-    ImGui::BeginChild("Inspector", ImVec2(0.0f, 0.0f), true);
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + layout.hierarchy +
+        layout.verticalGrip + layout.viewport + layout.verticalGrip, origin.y));
+    ImGui::BeginChild("Inspector", ImVec2(layout.inspector, layout.upper), true);
 
     ImGui::TextColored(ImVec4(.52f,.74f,1,1), "INSPECTOR");
     ImGui::Separator();
@@ -1563,12 +1686,13 @@ update_status ImguiController::PostUpdate()
     }
 
     ImGui::EndChild();
-    ImGui::EndChild();
 
     // Asset browser
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + layout.upper +
+        layout.horizontalGrip));
     ImGui::BeginChild(
         "FileBrowser",
-        ImVec2(0.0f, bottomHeight),
+        ImVec2(layout.width, layout.assets),
         true);
 
     ImGui::TextColored(ImVec4(.52f,.74f,1,1), "ASSET BROWSER");
@@ -1577,7 +1701,7 @@ update_status ImguiController::PostUpdate()
     ImGui::Separator();
 
     static char searchBuffer[128] = "";
-    ImGui::SetNextItemWidth(300.0f);
+    ImGui::SetNextItemWidth(std::max(1.0f, std::min(300.0f, ImGui::GetContentRegionAvail().x)));
     ImGui::InputTextWithHint(
         "##AssetSearch",
         "Search files...",
