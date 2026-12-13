@@ -69,7 +69,7 @@ bool GameUIController::Init()
     }
 
     if (!Rml::LoadFontFace(
-        "./Assets/Lato-Regular.ttf"))
+        "./Lato-Regular.ttf"))
     {
         std::cerr
             << "[GameUIController] Failed to load font\n";
