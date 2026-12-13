@@ -639,7 +639,7 @@ bool WorldController::LoadWorld(std::string _fileName, bool _loadingBackup)
             Object->parent = FindGameObject(Object->parentName);
         }
 
-        //Object->Start();
+        Object->Start();
 
         if (!success)
             success = true;
@@ -677,7 +677,7 @@ void WorldController::AddGameObject(GameObject* _gameObject)
         return;
 
     GameObjects.push_back(_gameObject);
-    _gameObject->Start();
+    //_gameObject->Start();
 }
 
 void WorldController::RemoveLight(int _id)

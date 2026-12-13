@@ -11,6 +11,10 @@ public:
     Vector3D position;
     Vector3D rotation;
     Vector3D size;
+
+    Vector3D savedParentPosition;
+    Vector3D savedParentRotation;
+
     GameObject* parent = nullptr;
     WorldController* worldController = nullptr;
     std::string parentName = "";

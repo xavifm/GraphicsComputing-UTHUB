@@ -13,12 +13,50 @@
 void GameObject::Start()
 {
     Object::Start();
+
+    if (parent)
+    {
+        savedParentPosition = parent->position;
+        savedParentRotation = parent->rotation;
+    }
 }
 
 void GameObject::Update(float _deltaTime)
 {
     Object::Update(_deltaTime);
     SCENE_STATUS sceneStatus = worldController->SceneStatus;
+
+    if (parent)
+    {
+        if (parent->rotation != savedParentRotation)
+        {
+            Mat4x4 oldRotation =
+                Mat4x4::RotateEuler(savedParentRotation);
+
+            Mat4x4 newRotation =
+                Mat4x4::RotateEuler(parent->rotation);
+
+            Mat4x4 deltaRotation =
+                newRotation * oldRotation.Transpose();
+
+            Vector3D offset = position - savedParentPosition;
+
+            offset = deltaRotation.TransformDirection(offset);
+
+            position = parent->position + offset;
+
+            rotation = (
+                deltaRotation * Mat4x4::RotateEuler(rotation)
+            ).ToEuler();
+        }
+        else
+        {
+            position += parent->position - savedParentPosition;
+        }
+
+        savedParentPosition = parent->position;
+        savedParentRotation = parent->rotation;
+    }
 
     for (auto& component : GetFullComponentsList())
     {

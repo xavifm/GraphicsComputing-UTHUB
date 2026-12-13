@@ -210,6 +210,55 @@ struct Mat4x4 {
         }
     }
 
+    static Mat4x4 RotateEuler(const Vector3D& rotation)
+    {
+        constexpr float DEG2RAD = 0.017453292519943295f;
+
+        return RotateZ(rotation.z * DEG2RAD) *
+               RotateY(rotation.y * DEG2RAD) *
+               RotateX(rotation.x * DEG2RAD);
+    }
+
+    Vector3D ToEuler() const
+    {
+        constexpr float RAD2DEG = 57.29577951308232f;
+
+        float cy = std::sqrt(
+            m[0][0] * m[0][0] +
+            m[0][1] * m[0][1]
+        );
+
+        float x, y, z;
+
+        y = std::atan2(-m[0][2], cy);
+
+        if (cy > 0.000001f)
+        {
+            x = std::atan2(m[1][2], m[2][2]);
+            z = std::atan2(m[0][1], m[0][0]);
+        }
+        else
+        {
+            x = 0.0f;
+            z = std::atan2(-m[1][0], m[1][1]);
+        }
+
+        return Vector3D(
+            x * RAD2DEG,
+            y * RAD2DEG,
+            z * RAD2DEG
+        );
+    }
+
+    Vector3D TransformDirection(const Vector3D& v) const
+    {
+        return Vector3D(
+            m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z,
+            m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z,
+            m[0][2] * v.x + m[1][2] * v.y + m[2][2] * v.z
+        );
+    }
+
     Mat4x4(float values[4][4]) {
         memcpy(m, values, sizeof(m));
     }

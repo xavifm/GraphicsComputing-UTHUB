@@ -232,9 +232,9 @@ namespace
     // Mides preferides dels panells (es conserven durant la sessió).
     struct EditorPanelSizes
     {
-        float hierarchy = 275.0f;
-        float inspector = 340.0f;
-        float assets = 265.0f;
+        float hierarchy = 250.0f;
+        float inspector = 350.0f;
+        float assets = 290.0f;
     };
 
     struct EditorPanelLayout
@@ -319,67 +319,157 @@ namespace
                           ImVec2(pos.x + size.x, pos.y + size.y * 0.5f), color, 1.0f);
     }
 
-    // Tema negre neutre: el color es reserva per als estats i tipus d'asset.
+    // Paleta i tipografia de l'editor. Només API pública d'ImGui.
+    const ImVec4 kEditorAccent(.38f, .62f, .94f, 1.0f);
+    const ImVec4 kEditorMuted(.55f, .60f, .67f, 1.0f);
+    const ImVec4 kEditorSuccess(.34f, .80f, .59f, 1.0f);
+    const ImVec4 kEditorWarning(.96f, .72f, .36f, 1.0f);
+
     void ApplyEditorStyle()
     {
         ImGuiStyle& st = ImGui::GetStyle();
-        st.WindowPadding = ImVec2(13, 12);
-        st.FramePadding = ImVec2(10, 7);
-        st.ItemSpacing = ImVec2(9, 8);
-        st.ItemInnerSpacing = ImVec2(8, 5);
-        st.WindowRounding = 5.0f;
-        st.ChildRounding = 4.0f;
+        st.WindowPadding = ImVec2(10, 9);
+        st.FramePadding = ImVec2(9, 5);
+        st.ItemSpacing = ImVec2(7, 6);
+        st.ItemInnerSpacing = ImVec2(5, 4);
+        st.IndentSpacing = 17.0f;
+        st.WindowRounding = 4.0f;
+        st.ChildRounding = 5.0f;
         st.FrameRounding = 4.0f;
-        st.PopupRounding = 5.0f;
+        st.PopupRounding = 6.0f;
         st.ScrollbarRounding = 5.0f;
         st.GrabRounding = 4.0f;
+        st.TabRounding = 4.0f;
         st.WindowBorderSize = 0.0f;
         st.ChildBorderSize = 1.0f;
+        st.PopupBorderSize = 1.0f;
         st.FrameBorderSize = 0.0f;
-        st.ScrollbarSize = 11.0f;
+        st.ScrollbarSize = 10.0f;
+        st.GrabMinSize = 9.0f;
+
         ImVec4* c = st.Colors;
-
-        // Neutralitza també les pestanyes i la resta de colors de la versió
-        // d'ImGui instal·lada, sense dependre d'enums específics de versió.
-        for (int i = 0; i < ImGuiCol_COUNT; ++i)
-        {
-            const float gray = c[i].x * .2126f + c[i].y * .7152f + c[i].z * .0722f;
-            c[i].x = c[i].y = c[i].z = gray;
-        }
-
-        c[ImGuiCol_Text]                  = ImVec4(.94f,.94f,.94f,1);
-        c[ImGuiCol_TextDisabled]          = ImVec4(.52f,.52f,.52f,1);
-        c[ImGuiCol_WindowBg]              = ImVec4(.025f,.025f,.025f,1);
-        c[ImGuiCol_ChildBg]               = ImVec4(.055f,.055f,.055f,1);
-        c[ImGuiCol_PopupBg]               = ImVec4(.085f,.085f,.085f,1);
-        c[ImGuiCol_Border]                = ImVec4(.20f,.20f,.20f,1);
+        c[ImGuiCol_Text]                  = ImVec4(.88f,.90f,.93f,1);
+        c[ImGuiCol_TextDisabled]          = kEditorMuted;
+        c[ImGuiCol_WindowBg]              = ImVec4(.080f,.090f,.110f,1);
+        c[ImGuiCol_ChildBg]               = ImVec4(.116f,.129f,.151f,1);
+        c[ImGuiCol_PopupBg]               = ImVec4(.145f,.160f,.185f,1);
+        c[ImGuiCol_Border]                = ImVec4(.205f,.227f,.260f,1);
         c[ImGuiCol_BorderShadow]          = ImVec4(0,0,0,0);
-        c[ImGuiCol_FrameBg]               = ImVec4(.12f,.12f,.12f,1);
-        c[ImGuiCol_FrameBgHovered]        = ImVec4(.19f,.19f,.19f,1);
-        c[ImGuiCol_FrameBgActive]         = ImVec4(.25f,.25f,.25f,1);
-        c[ImGuiCol_TitleBg]               = ImVec4(.045f,.045f,.045f,1);
-        c[ImGuiCol_TitleBgActive]         = ImVec4(.10f,.10f,.10f,1);
-        c[ImGuiCol_TitleBgCollapsed]      = ImVec4(.045f,.045f,.045f,1);
-        c[ImGuiCol_MenuBarBg]             = ImVec4(.075f,.075f,.075f,1);
-        c[ImGuiCol_Button]                = ImVec4(.15f,.15f,.15f,1);
-        c[ImGuiCol_ButtonHovered]         = ImVec4(.24f,.24f,.24f,1);
-        c[ImGuiCol_ButtonActive]          = ImVec4(.34f,.34f,.34f,1);
-        c[ImGuiCol_Header]                = ImVec4(.15f,.15f,.15f,1);
-        c[ImGuiCol_HeaderHovered]         = ImVec4(.23f,.23f,.23f,1);
-        c[ImGuiCol_HeaderActive]          = ImVec4(.31f,.31f,.31f,1);
-        c[ImGuiCol_Separator]             = ImVec4(.23f,.23f,.23f,1);
-        c[ImGuiCol_SeparatorHovered]      = ImVec4(.55f,.55f,.55f,1);
-        c[ImGuiCol_SeparatorActive]       = ImVec4(.80f,.80f,.80f,1);
-        c[ImGuiCol_CheckMark]             = ImVec4(.90f,.90f,.90f,1);
-        c[ImGuiCol_SliderGrab]            = ImVec4(.53f,.53f,.53f,1);
-        c[ImGuiCol_SliderGrabActive]      = ImVec4(.80f,.80f,.80f,1);
-        c[ImGuiCol_ResizeGrip]            = ImVec4(.45f,.45f,.45f,.3f);
-        c[ImGuiCol_ResizeGripHovered]     = ImVec4(.60f,.60f,.60f,.8f);
-        c[ImGuiCol_ResizeGripActive]      = ImVec4(.85f,.85f,.85f,1);
-        c[ImGuiCol_ScrollbarBg]           = ImVec4(.045f,.045f,.045f,1);
-        c[ImGuiCol_ScrollbarGrab]         = ImVec4(.25f,.25f,.25f,1);
-        c[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(.37f,.37f,.37f,1);
-        c[ImGuiCol_ScrollbarGrabActive]   = ImVec4(.50f,.50f,.50f,1);
+        c[ImGuiCol_FrameBg]               = ImVec4(.080f,.092f,.113f,1);
+        c[ImGuiCol_FrameBgHovered]        = ImVec4(.18f,.21f,.26f,1);
+        c[ImGuiCol_FrameBgActive]         = ImVec4(.21f,.27f,.36f,1);
+        c[ImGuiCol_TitleBg]               = ImVec4(.10f,.12f,.15f,1);
+        c[ImGuiCol_TitleBgActive]         = ImVec4(.14f,.16f,.20f,1);
+        c[ImGuiCol_TitleBgCollapsed]      = c[ImGuiCol_TitleBg];
+        c[ImGuiCol_MenuBarBg]             = ImVec4(.135f,.150f,.175f,1);
+        c[ImGuiCol_Button]                = ImVec4(.19f,.22f,.27f,1);
+        c[ImGuiCol_ButtonHovered]         = ImVec4(.26f,.31f,.39f,1);
+        c[ImGuiCol_ButtonActive]          = ImVec4(.26f,.39f,.58f,1);
+        c[ImGuiCol_Header]                = ImVec4(.19f,.23f,.29f,1);
+        c[ImGuiCol_HeaderHovered]         = ImVec4(.24f,.32f,.43f,1);
+        c[ImGuiCol_HeaderActive]          = ImVec4(.22f,.36f,.56f,1);
+        c[ImGuiCol_Separator]             = c[ImGuiCol_Border];
+        c[ImGuiCol_SeparatorHovered]      = kEditorAccent;
+        c[ImGuiCol_SeparatorActive]       = ImVec4(.53f,.72f,1,1);
+        c[ImGuiCol_CheckMark]             = kEditorAccent;
+        c[ImGuiCol_SliderGrab]            = ImVec4(.36f,.49f,.67f,1);
+        c[ImGuiCol_SliderGrabActive]      = kEditorAccent;
+        c[ImGuiCol_ResizeGrip]            = ImVec4(.23f,.30f,.40f,.5f);
+        c[ImGuiCol_ResizeGripHovered]     = kEditorAccent;
+        c[ImGuiCol_ResizeGripActive]      = kEditorAccent;
+        c[ImGuiCol_ScrollbarBg]           = ImVec4(.09f,.10f,.12f,1);
+        c[ImGuiCol_ScrollbarGrab]         = ImVec4(.24f,.28f,.33f,1);
+        c[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(.34f,.39f,.46f,1);
+        c[ImGuiCol_ScrollbarGrabActive]   = ImVec4(.42f,.48f,.57f,1);
+        c[ImGuiCol_Tab]                   = ImVec4(.13f,.15f,.18f,1);
+        c[ImGuiCol_TabHovered]            = ImVec4(.23f,.32f,.46f,1);
+#if IMGUI_VERSION_NUM >= 19090
+        c[ImGuiCol_TabSelected]           = ImVec4(.23f,.34f,.49f,1);
+        c[ImGuiCol_TabDimmed]             = c[ImGuiCol_Tab];
+        c[ImGuiCol_TabDimmedSelected]     = ImVec4(.18f,.24f,.33f,1);
+#else
+        c[ImGuiCol_TabActive]             = ImVec4(.23f,.34f,.49f,1);
+        c[ImGuiCol_TabUnfocused]          = c[ImGuiCol_Tab];
+        c[ImGuiCol_TabUnfocusedActive]    = ImVec4(.18f,.24f,.33f,1);
+#endif
+        c[ImGuiCol_TextSelectedBg]        = ImVec4(.30f,.49f,.77f,.40f);
+        c[ImGuiCol_DragDropTarget]        = kEditorAccent;
+    }
+
+    // Retalla noms sense deixar una seqüència UTF-8 incompleta.
+    std::string EditorEllipsis(std::string text, float width)
+    {
+        if (width <= 0.0f) return {};
+        if (ImGui::CalcTextSize(text.c_str()).x <= width) return text;
+        if (ImGui::CalcTextSize("...").x > width) return {};
+        while (!text.empty())
+        {
+            std::size_t end = text.size() - 1;
+            while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+                --end;
+            text.resize(end);
+            if (ImGui::CalcTextSize((text + "...").c_str()).x <= width)
+                return text + "...";
+        }
+        return "...";
+    }
+
+    void EditorPanelHeader(const char* label)
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float h = ImGui::GetTextLineHeight();
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            ImVec2(p.x, p.y + 2.0f), ImVec2(p.x + 3.0f, p.y + h - 2.0f),
+            ImGui::GetColorU32(kEditorAccent), 1.0f);
+        ImGui::Indent(10.0f);
+        ImGui::TextUnformatted(label);
+        ImGui::Unindent(10.0f);
+        ImGui::Separator();
+    }
+
+    bool EditorAccentButton(const char* label, ImVec2 size)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.21f,.36f,.57f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.29f,.46f,.70f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(.17f,.29f,.47f,1));
+        const bool pressed = ImGui::Button(label, size);
+        ImGui::PopStyleColor(3);
+        return pressed;
+    }
+
+    bool EditorDangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.98f,.70f,.70f,1));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.26f,.15f,.17f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.39f,.20f,.22f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(.49f,.22f,.25f,1));
+        const bool pressed = ImGui::Button(label, size);
+        ImGui::PopStyleColor(4);
+        return pressed;
+    }
+
+    // Camps XYZ compactes; en panells molt estrets passen a una columna.
+    bool EditorVector3(const char* label, float value[3], float speed,
+                       float min = 0.0f, float max = 0.0f)
+    {
+        ImGui::PushID(label);
+        ImGui::TextDisabled("%s", label);
+        const float available = ImGui::GetContentRegionAvail().x;
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const bool horizontal = available >= 225.0f;
+        const float width = horizontal ? (available - 2.0f * gap) / 3.0f : available;
+        const char* formats[] = {"X %.3f", "Y %.3f", "Z %.3f"};
+        bool changed = false;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (axis != 0 && horizontal) ImGui::SameLine();
+            ImGui::PushID(axis);
+            ImGui::SetNextItemWidth(std::max(1.0f, width));
+            changed |= ImGui::DragFloat("##Axis", &value[axis], speed, min, max, formats[axis]);
+            ImGui::PopID();
+        }
+        ImGui::PopID();
+        return changed;
     }
 
     enum class PlaybackIcon { Play, Pause, Stop };
@@ -1943,6 +2033,24 @@ update_status ImguiController::PostUpdate()
             ImGui::EndMenu();
         }
 
+        ImGui::EndMenuBar();
+    }
+
+    // Toolbar independent: recompilació a l'esquerra i reproducció centrada.
+    const bool canEditSceneFile = worldController != nullptr &&
+        worldController->SceneStatus == STOPPED;
+    const float toolbarControlsWidth = 4.5f * ImGui::GetFrameHeight() +
+        2.0f * ImGui::GetStyle().ItemSpacing.x;
+    const float reloadWidth = ImGui::CalcTextSize("Reload C++ Code").x +
+        2.0f * ImGui::GetStyle().FramePadding.x;
+    const bool wrapToolbar = worldController != nullptr &&
+        ImGui::GetContentRegionAvail().x <
+            reloadWidth + toolbarControlsWidth + 2.0f * ImGui::GetStyle().WindowPadding.x + 16.0f;
+    const float toolbarHeight = ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().WindowPadding.y +
+        (wrapToolbar ? ImGui::GetFrameHeightWithSpacing() : 0.0f) + 2.0f;
+    ImGui::BeginChild("EditorToolbar", ImVec2(0, toolbarHeight), true,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    {
         // El hot reload també utilitza el backup: no el sobreescrivim durant Play.
         ImGui::BeginDisabled(!canEditSceneFile || g_activeScenePath.empty());
         if (ImGui::Button("Reload C++ Code"))
@@ -1956,6 +2064,13 @@ update_status ImguiController::PostUpdate()
         if (worldController != nullptr)
         {
             auto& status = worldController->SceneStatus;
+            const float gap = ImGui::GetStyle().ItemSpacing.x;
+            const float centerX = ImGui::GetWindowPos().x +
+                (ImGui::GetWindowWidth() - toolbarControlsWidth) * 0.5f;
+            const float nextX = wrapToolbar ? ImGui::GetCursorScreenPos().x :
+                ImGui::GetItemRectMax().x + gap;
+            if (!wrapToolbar) ImGui::SameLine();
+            ImGui::SetCursorScreenPos(ImVec2(std::max(centerX, nextX), ImGui::GetCursorScreenPos().y));
 
             // PLAY: només creem el backup en passar de STOPPED a RUNNING.
             ImGui::BeginDisabled(status == RUNNING ||
@@ -1989,12 +2104,14 @@ update_status ImguiController::PostUpdate()
                 }
             }
             ImGui::EndDisabled();
+            ImGui::SameLine();
 
             // PAUSE: mantenim l'escena actual i el backup original.
             ImGui::BeginDisabled(status != RUNNING);
             if (PlaybackIconButton("##Pause", PlaybackIcon::Pause, "Pause"))
                 status = PAUSED;
             ImGui::EndDisabled();
+            ImGui::SameLine();
 
             // STOP: restaurem el mateix backup que es va crear en iniciar Play.
             ImGui::BeginDisabled(status == STOPPED || g_playBackupScenePath.empty());
@@ -2032,24 +2149,33 @@ update_status ImguiController::PostUpdate()
             }
             ImGui::EndDisabled();
 
-            switch (status)
+            const char* stateLabel = status == RUNNING ? "PLAY MODE" :
+                status == PAUSED ? "PAUSED" : "EDIT MODE";
+            const ImVec4 stateColor = status == RUNNING ? kEditorSuccess :
+                status == PAUSED ? kEditorWarning : kEditorMuted;
+            const float stateWidth = ImGui::CalcTextSize(stateLabel).x + 14.0f;
+            const float remaining = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()
+                - ImGui::GetStyle().WindowPadding.x - ImGui::GetItemRectMax().x;
+            if (remaining > stateWidth + gap)
             {
-                case STOPPED:
-                    ImGui::TextDisabled("STOPPED");
-                    break;
-                case RUNNING:
-                    ImGui::TextColored(ImVec4(.40f,.85f,.60f,1), "RUNNING");
-                    break;
-                case PAUSED:
-                    ImGui::TextColored(ImVec4(1,.75f,.30f,1), "PAUSED");
-                    break;
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - stateWidth);
+                ImGui::AlignTextToFramePadding();
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                ImGui::GetWindowDrawList()->AddCircleFilled(
+                    ImVec2(p.x + 4.0f, p.y + ImGui::GetTextLineHeight() * 0.5f +
+                        ImGui::GetStyle().FramePadding.y),
+                    3.0f, ImGui::GetColorU32(stateColor), 12);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
+                ImGui::TextColored(stateColor, "%s", stateLabel);
             }
         }
-
-        ImGui::EndMenuBar();
     }
+    ImGui::EndChild();
 
-    const ImVec2 available = ImGui::GetContentRegionAvail();
+    ImVec2 available = ImGui::GetContentRegionAvail();
+    const float footerHeight = ImGui::GetTextLineHeight() + 10.0f;
+    available.y = std::max(12.0f, available.y - footerHeight);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     static EditorPanelSizes preferred;
     EditorPanelLayout layout = CalculateEditorLayout(available, preferred);
@@ -2108,8 +2234,9 @@ update_status ImguiController::PostUpdate()
     const std::string activeSceneName = g_activeScenePath.empty()
         ? "Cap escena oberta"
         : g_activeScenePath.filename().string();
-    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "SCENE HIERARCHY");
-    ImGui::TextDisabled("%s", activeSceneName.c_str());
+    EditorPanelHeader("Hierarchy");
+    const std::string sceneCaption = EditorEllipsis(activeSceneName, ImGui::GetContentRegionAvail().x);
+    ImGui::TextDisabled("%s", sceneCaption.c_str());
     if (!g_activeScenePath.empty() && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", g_activeScenePath.string().c_str());
     ImGui::Separator();
@@ -2122,7 +2249,11 @@ update_status ImguiController::PostUpdate()
     {
         auto& gameObjects = worldController->GameObjects;
 
-        ImGui::Text("GameObjects: %zu", gameObjects.size());
+        ImGui::TextDisabled("%zu objects", gameObjects.size());
+        if (EditorAccentButton("+ Create Empty", ImVec2(-1.0f, 0.0f)))
+        {
+            selectedGameObject = CreateGameObject(worldController, "GameObject", false);
+        }
         ImGui::Separator();
 
         // Petició de reparentatge diferida fins que s'hagi acabat
@@ -2243,11 +2374,15 @@ update_status ImguiController::PostUpdate()
                                  ImGuiTreeNodeFlags_NoTreePushOnOpen;
                     }
 
+                    if (selectedGameObject == gameObject)
+                        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(.22f,.36f,.56f,1));
                     const bool nodeOpen = ImGui::TreeNodeEx(
                         "##GameObjectHierarchyNode",
                         flags,
                         "%s",
                         visibleName.c_str());
+                    if (selectedGameObject == gameObject)
+                        ImGui::PopStyleColor();
 
                     // Drag source: permet arrossegar aquest GameObject.
                     if (ImGui::BeginDragDropSource())
@@ -2375,11 +2510,6 @@ update_status ImguiController::PostUpdate()
             selectedGameObject = objectToReparent;
         }
 
-        if (ImGui::Button("Create Empty", ImVec2(-1.0f, 0.0f)))
-        {
-            selectedGameObject =
-                CreateGameObject(worldController, "GameObject", false);
-        }
     }
 
     ImGui::EndChild();
@@ -2392,6 +2522,8 @@ update_status ImguiController::PostUpdate()
         ImGuiWindowFlags_NoScrollbar |
         ImGuiWindowFlags_NoScrollWithMouse;
 
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.075f,.085f,.105f,1));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(5, 5));
     ImGui::BeginChild(
         "Viewport",
         ImVec2(layout.viewport, layout.upper),
@@ -2479,18 +2611,23 @@ update_status ImguiController::PostUpdate()
     }
 
     ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
 
     // Inspector
     ImGui::SetCursorScreenPos(ImVec2(origin.x + layout.hierarchy +
         layout.verticalGrip + layout.viewport + layout.verticalGrip, origin.y));
     ImGui::BeginChild("Inspector", ImVec2(layout.inspector, layout.upper), true);
 
-    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "INSPECTOR");
-    ImGui::Separator();
+    EditorPanelHeader("Inspector");
 
     if (selectedGameObject == nullptr)
     {
-        ImGui::TextDisabled("No hi ha cap GameObject seleccionat.");
+        ImGui::Spacing();
+        ImGui::TextUnformatted("No object selected");
+        ImGui::PushStyleColor(ImGuiCol_Text, kEditorMuted);
+        ImGui::TextWrapped("Select a GameObject in the Hierarchy to edit its transform and components.");
+        ImGui::PopStyleColor();
     }
     else
     {
@@ -2503,6 +2640,7 @@ update_status ImguiController::PostUpdate()
             "%s",
             currentName.c_str());
 
+        ImGui::TextDisabled("OBJECT NAME");
         ImGui::SetNextItemWidth(-1.0f);
 
         if (ImGui::InputText(
@@ -2537,19 +2675,19 @@ update_status ImguiController::PostUpdate()
                 selectedGameObject->size.y,
                 selectedGameObject->size.z};
 
-            if (ImGui::DragFloat3("Position", position, 0.1f))
+            if (EditorVector3("Position", position, 0.1f))
             {
                 selectedGameObject->position =
                     Vector3D(position[0], position[1], position[2]);
             }
 
-            if (ImGui::DragFloat3("Rotation", rotation, 0.5f))
+            if (EditorVector3("Rotation", rotation, 0.5f))
             {
                 selectedGameObject->rotation =
                     Vector3D(rotation[0], rotation[1], rotation[2]);
             }
 
-            if (ImGui::DragFloat3(
+            if (EditorVector3(
                     "Scale",
                     scale,
                     0.05f,
@@ -2563,11 +2701,10 @@ update_status ImguiController::PostUpdate()
 
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "COMPONENTS");
-        ImGui::Spacing();
 
         const auto& components =
             selectedGameObject->GetFullComponentsList();
+        ImGui::TextDisabled("COMPONENTS  /  %zu", components.size());
 
         if (components.empty())
         {
@@ -2613,136 +2750,145 @@ update_status ImguiController::PostUpdate()
                     if (ImGui::IsItemHovered() && !audioSource->audioPath.empty())
                         ImGui::SetTooltip("%s", audioSource->audioPath.c_str());
                 }
-            }
 
-            // Paths del component Model: arrossega fitxers des de l'Asset Browser.
-            if (Model* modelComponent = dynamic_cast<Model*>(component))
-            {
-                ModelEditorState& assetState = GetModelEditorState(modelComponent);
-                // Evita perdre les modificacions mentre s'edita el text.
-                ImGui::TextUnformatted("Model file (drag & drop)");
-                if (!ImGui::IsAnyItemActive())
-                    std::snprintf(assetState.modelPath.data(), assetState.modelPath.size(),
-                                  "%s", modelComponent->FileName.c_str());
-                if (ImGui::InputText("##ModelAsset", assetState.modelPath.data(),
-                                     assetState.modelPath.size()))
-                    modelComponent->FileName = assetState.modelPath.data();
-                if (AcceptAssetPath(modelComponent->FileName, AssetKind::Model))
-                    std::snprintf(assetState.modelPath.data(), assetState.modelPath.size(),
-                                  "%s", modelComponent->FileName.c_str());
-
-                ImGui::TextUnformatted("Texture file (drag & drop)");
-                if (!ImGui::IsAnyItemActive())
-                    std::snprintf(assetState.texturePath.data(), assetState.texturePath.size(),
-                                  "%s", modelComponent->TextureName.c_str());
-                if (ImGui::InputText("##TextureAsset", assetState.texturePath.data(),
-                                     assetState.texturePath.size()))
-                    modelComponent->TextureName = assetState.texturePath.data();
-                if (AcceptAssetPath(modelComponent->TextureName, AssetKind::Texture))
-                    std::snprintf(assetState.texturePath.data(), assetState.texturePath.size(),
-                                  "%s", modelComponent->TextureName.c_str());
-
-                if (ImGui::Button("Load Model"))
+                // Paths del component Model: arrossega fitxers des de l'Asset Browser.
+                if (Model* modelComponent = dynamic_cast<Model*>(component))
                 {
-                    try
+                    ModelEditorState& assetState = GetModelEditorState(modelComponent);
+                    // Evita perdre les modificacions mentre s'edita el text.
+                    ImGui::TextUnformatted("Model file (drag & drop)");
+                    if (!ImGui::IsAnyItemActive())
+                        std::snprintf(assetState.modelPath.data(), assetState.modelPath.size(),
+                                      "%s", modelComponent->FileName.c_str());
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (ImGui::InputText("##ModelAsset", assetState.modelPath.data(),
+                                         assetState.modelPath.size()))
+                        modelComponent->FileName = assetState.modelPath.data();
+                    if (AcceptAssetPath(modelComponent->FileName, AssetKind::Model))
+                        std::snprintf(assetState.modelPath.data(), assetState.modelPath.size(),
+                                      "%s", modelComponent->FileName.c_str());
+
+                    ImGui::TextUnformatted("Texture file (drag & drop)");
+                    if (!ImGui::IsAnyItemActive())
+                        std::snprintf(assetState.texturePath.data(), assetState.texturePath.size(),
+                                      "%s", modelComponent->TextureName.c_str());
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (ImGui::InputText("##TextureAsset", assetState.texturePath.data(),
+                                         assetState.texturePath.size()))
+                        modelComponent->TextureName = assetState.texturePath.data();
+                    if (AcceptAssetPath(modelComponent->TextureName, AssetKind::Texture))
+                        std::snprintf(assetState.texturePath.data(), assetState.texturePath.size(),
+                                      "%s", modelComponent->TextureName.c_str());
+
+                    if (ImGui::Button("Load Model"))
                     {
-                        if (modelComponent->FileName.empty())
+                        try
                         {
-                            std::cerr << "Select a 3D model first.\n";
-                        }
-                        else
-                        {
-                            if (!modelComponent->TextureName.empty())
-                                modelComponent->LoadModel(modelComponent->FileName,
-                                                          modelComponent->TextureName);
+                            if (modelComponent->FileName.empty())
+                            {
+                                std::cerr << "Select a 3D model first.\n";
+                            }
                             else
-                                modelComponent->LoadModel(modelComponent->FileName);
-                            modelComponent->CalcNumVerticesTriangles();
+                            {
+                                if (!modelComponent->TextureName.empty())
+                                    modelComponent->LoadModel(modelComponent->FileName,
+                                                              modelComponent->TextureName);
+                                else
+                                    modelComponent->LoadModel(modelComponent->FileName);
+                                modelComponent->CalcNumVerticesTriangles();
+                            }
+
                         }
-
+                        catch (const std::exception& exception)
+                        {
+                            std::cerr
+                                << "Error loading model: "
+                                << exception.what()
+                                << '\n';
+                        }
                     }
-                    catch (const std::exception& exception)
-                    {
-                        std::cerr
-                            << "Error loading model: "
-                            << exception.what()
-                            << '\n';
-                    }
                 }
-            }
 
-            // Fitxers .rml: arrossega una UI de l'Asset Browser.
-            if (UIComponent* uiComponent = dynamic_cast<UIComponent*>(component))
-            {
-                auto& uiPathBuffer = g_uiEditorPaths[uiComponent];
-
-                ImGui::TextUnformatted("RmlUi file (drag & drop)");
-                if (!ImGui::IsAnyItemActive())
-                    std::snprintf(uiPathBuffer.data(), uiPathBuffer.size(),
-                                  "%s", uiComponent->uiFilePath.c_str());
-
-                if (ImGui::InputText("##RmlUiAsset", uiPathBuffer.data(), uiPathBuffer.size()))
-                    uiComponent->uiFilePath = uiPathBuffer.data();
-
-                if (AcceptAssetPath(uiComponent->uiFilePath, AssetKind::RmlUi))
-                    std::snprintf(uiPathBuffer.data(), uiPathBuffer.size(),
-                                  "%s", uiComponent->uiFilePath.c_str());
-            }
-
-            ImGui::Spacing();
-
-            if (ImGui::Button("Remove Component"))
-            {
-                componentToDelete = component;
-            }
-
-            if (componentToDelete != nullptr)
-            {
-                if (Model* model = dynamic_cast<Model*>(componentToDelete))
+                // Fitxers .rml: arrossega una UI de l'Asset Browser.
+                if (UIComponent* uiComponent = dynamic_cast<UIComponent*>(component))
                 {
-                    RemoveModelEditorState(model);
-                }
-                if (UIComponent* ui = dynamic_cast<UIComponent*>(componentToDelete))
-                {
-                    g_uiEditorPaths.erase(ui);
+                    auto& uiPathBuffer = g_uiEditorPaths[uiComponent];
+
+                    ImGui::TextUnformatted("RmlUi file (drag & drop)");
+                    if (!ImGui::IsAnyItemActive())
+                        std::snprintf(uiPathBuffer.data(), uiPathBuffer.size(),
+                                      "%s", uiComponent->uiFilePath.c_str());
+
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (ImGui::InputText("##RmlUiAsset", uiPathBuffer.data(), uiPathBuffer.size()))
+                        uiComponent->uiFilePath = uiPathBuffer.data();
+
+                    if (AcceptAssetPath(uiComponent->uiFilePath, AssetKind::RmlUi))
+                        std::snprintf(uiPathBuffer.data(), uiPathBuffer.size(),
+                                      "%s", uiComponent->uiFilePath.c_str());
                 }
 
-                selectedGameObject->RemoveComponent(componentToDelete);
-            }
+                ImGui::Spacing();
 
+                if (EditorDangerButton("Remove Component"))
+                    componentToDelete = component;
+
+            } // CollapsingHeader: tots els controls pertanyen al component.
             ImGui::PopID();
+        }
+
+        // Evita invalidar el contenidor mentre es dibuixen els components.
+        if (componentToDelete != nullptr)
+        {
+            if (Model* model = dynamic_cast<Model*>(componentToDelete))
+                RemoveModelEditorState(model);
+            if (UIComponent* ui = dynamic_cast<UIComponent*>(componentToDelete))
+                g_uiEditorPaths.erase(ui);
+            selectedGameObject->RemoveComponent(componentToDelete);
         }
 
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
-        if (ImGui::Button("Add Component", ImVec2(-1.0f, 0.0f)))
+        static char componentSearch[128] = "";
+        if (EditorAccentButton("+ Add Component", ImVec2(-1.0f, 0.0f)))
         {
+            componentSearch[0] = '\0';
             ImGui::OpenPopup("AddComponentPopup");
         }
 
         if (ImGui::BeginPopup("AddComponentPopup"))
         {
-            const bool alreadyHasModel =
-                selectedGameObject->GetComponent<Model>() != nullptr;
+            if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+            ImGui::SetNextItemWidth(240.0f);
+            ImGui::InputTextWithHint("##ComponentSearch", "Search components...",
+                componentSearch, IM_ARRAYSIZE(componentSearch));
+            ImGui::Separator();
 
             std::vector<std::string> names = ComponentRegistry::GetRegisteredComponents();
+            std::sort(names.begin(), names.end());
+            const std::string filter = AssetSearchLower(componentSearch);
+            bool anyMatch = false;
 
-            for (std::string comp_name : names)
+            for (const std::string& comp_name : names)
             {
+                if (!filter.empty() && AssetSearchLower(comp_name).find(filter) == std::string::npos)
+                    continue;
+                anyMatch = true;
                 if (ImGui::MenuItem(comp_name.c_str()))
                 {
                     AddComponent(comp_name, selectedGameObject);
                 }
             }
+            if (!anyMatch) ImGui::TextDisabled("No matching components.");
 
             ImGui::EndPopup();
         }
 
         ImGui::Spacing();
 
-        if (ImGui::Button(
+        if (EditorDangerButton(
                 "Delete GameObject",
                 ImVec2(-1.0f, 0.0f)))
         {
@@ -2760,7 +2906,7 @@ update_status ImguiController::PostUpdate()
 
             ImGui::Spacing();
 
-            if (ImGui::Button("Delete", ImVec2(120.0f, 0.0f)))
+            if (EditorDangerButton("Delete", ImVec2(120.0f, 0.0f)))
             {
                 GameObject* objectToDelete = selectedGameObject;
                 DestroyGameObject(
@@ -2791,12 +2937,13 @@ update_status ImguiController::PostUpdate()
         ImVec2(layout.width, layout.assets),
         true);
 
-    ImGui::TextColored(ImVec4(.87f,.87f,.87f,1), "ASSET BROWSER");
-    ImGui::SameLine();
-    ImGui::TextDisabled("  /  Project files");
-    ImGui::Separator();
+    EditorPanelHeader("Asset Browser");
 
-    ImGui::SetNextItemWidth(std::max(1.0f, std::min(300.0f, ImGui::GetContentRegionAvail().x)));
+    const float clearWidth = ImGui::CalcTextSize("Clear").x +
+        2.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+    const float searchWidth = ImGui::GetContentRegionAvail().x -
+        (g_assetSearch[0] != '\0' ? clearWidth : 0.0f);
+    ImGui::SetNextItemWidth(std::max(1.0f, std::min(320.0f, searchWidth)));
     ImGui::InputTextWithHint(
         "##AssetSearch",
         "Search files...",
@@ -2818,6 +2965,32 @@ update_status ImguiController::PostUpdate()
     g_externalFileDrops.clear();
 
     ImGui::EndChild();
+
+    // Barra d'estat de l'editor: escena activa i rendiment real d'ImGui.
+    const ImVec2 footerMin(origin.x, origin.y + layout.height + 2.0f);
+    const ImVec2 footerMax(origin.x + layout.width, footerMin.y + footerHeight - 2.0f);
+    ImDrawList* footer = ImGui::GetWindowDrawList();
+    footer->PushClipRect(footerMin, footerMax, true);
+    footer->AddLine(footerMin, ImVec2(footerMax.x, footerMin.y),
+        ImGui::GetColorU32(ImGuiCol_Separator));
+    char performance[64]{};
+    if (io.Framerate > 0.0f)
+        std::snprintf(performance, sizeof(performance), "%.0f FPS  |  %.1f ms",
+                      io.Framerate, 1000.0f / io.Framerate);
+    else
+        std::snprintf(performance, sizeof(performance), "FPS --");
+    const float perfWidth = ImGui::CalcTextSize(performance).x;
+    const float footerY = footerMin.y + 4.0f;
+    if (layout.width > perfWidth + 18.0f)
+        footer->AddText(ImVec2(footerMax.x - perfWidth - 8.0f, footerY),
+            ImGui::GetColorU32(kEditorMuted), performance);
+    const std::string footerScene = EditorEllipsis(
+        std::string("Scene: ") + (g_activeScenePath.empty() ? "None" : g_activeScenePath.filename().string()),
+        layout.width - perfWidth - 28.0f);
+    footer->AddText(ImVec2(footerMin.x + 8.0f, footerY),
+        ImGui::GetColorU32(kEditorMuted), footerScene.c_str());
+    footer->PopClipRect();
+
     ImGui::End();
 
     ImGui::Render();
@@ -2976,8 +3149,6 @@ void ImguiController::DrawAssetBrowser()
         renameRequested = true;
     };
 
-    ImGui::TextDisabled("Drop files from your desktop to import into this folder.");
-
     // Importa fitxers externs a la carpeta actual, sense tocar els originals.
     for (const auto& drop : g_externalFileDrops)
     {
@@ -3070,7 +3241,8 @@ void ImguiController::DrawAssetBrowser()
     };
 
     // Navigation toolbar
-    if (ImGui::Button("<"))
+    ImGui::BeginDisabled(currentDir == rootDir);
+    if (ImGui::Button("<##AssetParent"))
     {
         if (currentDir != rootDir)
         {
@@ -3084,6 +3256,9 @@ void ImguiController::DrawAssetBrowser()
         }
     }
 
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Parent folder");
     ImGui::SameLine();
 
     if (ImGui::Button("Assets"))
@@ -3101,10 +3276,13 @@ void ImguiController::DrawAssetBrowser()
         ? "/"
         : "/ " + relativePath.generic_string();
 
-    ImGui::TextUnformatted(displayPath.c_str());
+    const std::string pathCaption = EditorEllipsis(displayPath, ImGui::GetContentRegionAvail().x);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", pathCaption.c_str());
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", currentDir.string().c_str());
 
     // Create folder button
-    if (ImGui::Button("+ Folder"))
+    if (EditorAccentButton("+ Folder", ImVec2(0, 0)))
     {
         folderName[0] = '\0';
         ImGui::OpenPopup("CreateFolder");
@@ -3134,17 +3312,17 @@ void ImguiController::DrawAssetBrowser()
     }
     ImGui::EndDisabled();
 
-    ImGui::Separator();
-
     // El porta-retalls és intern a l'Asset Browser i es manté en navegar.
+    if (ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetItemRectMax().x >
+        ImGui::CalcTextSize("Paste file").x + 40.0f)
+        ImGui::SameLine();
     ImGui::BeginDisabled(!isRegularAsset(copiedAsset));
     if (ImGui::Button("Paste file")) pasteRequested = true;
     ImGui::EndDisabled();
-    if (!copiedAsset.empty())
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Copied: %s", copiedAsset.filename().string().c_str());
-    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", copiedAsset.empty() ? "Copy an asset first (Ctrl+C)" :
+            copiedAsset.filename().string().c_str());
+    ImGui::Separator();
 
     // Create scene dialog. SaveWorld writes the engine's actual scene format.
     if (ImGui::BeginPopupModal("CreateScene", nullptr,
@@ -3895,6 +4073,14 @@ void ImguiController::DrawAssetBrowser()
 #endif
     };
 
+    ImGui::TextDisabled("%zu items%s", entries.size(), lowerQuery.empty() ? "" : " matching");
+    if (ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetItemRectMax().x >
+        ImGui::CalcTextSize("Drop files here to import").x + 24.0f)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("  |  Drop files here to import");
+    }
+
     // Scrollable asset content
     ImGui::BeginChild("AssetContent", ImVec2(0, 0), false);
     if (entries.empty())
@@ -3905,12 +4091,10 @@ void ImguiController::DrawAssetBrowser()
             { return entry.path() == selectedEntry; });
     };
 
-    constexpr float buttonWidth = 132.0f;
-    constexpr float buttonHeight = 102.0f;
-
+    const float buttonHeight = std::max(90.0f, ImGui::GetFontSize() * 2.0f + 58.0f);
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float availableWidth = ImGui::GetContentRegionAvail().x;
-    const int columns = std::max(1, static_cast<int>((availableWidth + spacing) / (buttonWidth + spacing)));
+    const int columns = std::max(1, static_cast<int>((availableWidth + spacing) / (124.0f + spacing)));
     ImGui::Columns(columns, "AssetColumns", false);
 
     for (const auto& entry : entries)
@@ -3924,10 +4108,11 @@ void ImguiController::DrawAssetBrowser()
         const bool isSelected = selectedEntry == path;
 
         // The same ImGui button provides click, context menu and drag source.
+        const float buttonWidth = std::max(1.0f, ImGui::GetColumnWidth() - spacing);
         ImGui::PushStyleColor(ImGuiCol_Button, isSelected ?
-            ImVec4(.24f,.24f,.24f,1) : ImVec4(.105f,.105f,.105f,1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.19f,.19f,.19f,1));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 9.0f);
+            ImVec4(.18f,.28f,.43f,1) : ImVec4(.145f,.162f,.19f,1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.21f,.27f,.36f,1));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
         ImGui::Button("##AssetTile", ImVec2(buttonWidth,buttonHeight));
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);
@@ -3935,17 +4120,28 @@ void ImguiController::DrawAssetBrowser()
         const ImVec2 tileMin = ImGui::GetItemRectMin();
         const ImVec2 tileMax = ImGui::GetItemRectMax();
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        const ImU32 border = isSelected ? IM_COL32(200,200,200,255) : IM_COL32(48,48,48,255);
-        draw->AddRect(tileMin, tileMax, border, 9.0f, 0, isSelected ? 2.0f : 1.0f);
-        DrawAssetIcon(draw, ImVec2((tileMin.x+tileMax.x)*.5f, tileMin.y+35.0f), 37.0f, path, isDirectory);
-        std::string displayName = filename;
-        // Clip long names so they cannot overflow the neighbouring tiles.
-        while (displayName.size() > 3 && ImGui::CalcTextSize(displayName.c_str()).x > buttonWidth-14.0f)
-            displayName.pop_back();
-        if (displayName != filename) displayName += "...";
+        const ImU32 border = ImGui::GetColorU32(isSelected ? kEditorAccent :
+            ImGui::GetStyleColorVec4(ImGuiCol_Border));
+        draw->PushClipRect(tileMin, tileMax, true);
+        draw->AddRect(tileMin, tileMax, border, 5.0f, 0, isSelected ? 2.0f : 1.0f);
+        if (isSelected && buttonWidth > 10.0f)
+            draw->AddRectFilled(ImVec2(tileMin.x + 5.0f, tileMin.y + 3.0f),
+                ImVec2(tileMax.x - 5.0f, tileMin.y + 5.0f), border, 1.0f);
+        DrawAssetIcon(draw, ImVec2((tileMin.x+tileMax.x)*.5f, tileMin.y+27.0f), 29.0f, path, isDirectory);
+        const std::string displayName = EditorEllipsis(filename, buttonWidth - 14.0f);
         const ImVec2 textSize = ImGui::CalcTextSize(displayName.c_str());
-        draw->AddText(ImVec2(tileMin.x+(buttonWidth-textSize.x)*.5f,tileMin.y+72.0f),
-            IM_COL32(230,230,230,255), displayName.c_str());
+        draw->AddText(ImVec2(tileMin.x+(buttonWidth-textSize.x)*.5f,tileMin.y+49.0f),
+            ImGui::GetColorU32(ImGuiCol_Text), displayName.c_str());
+        std::string typeLabel = isDirectory ? "FOLDER" : path.extension().string();
+        if (!isDirectory && !typeLabel.empty()) typeLabel.erase(0, 1);
+        if (typeLabel.empty()) typeLabel = "FILE";
+        std::transform(typeLabel.begin(), typeLabel.end(), typeLabel.begin(),
+            [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+        typeLabel = EditorEllipsis(typeLabel, buttonWidth - 14.0f);
+        const float typeWidth = ImGui::CalcTextSize(typeLabel.c_str()).x;
+        draw->AddText(ImVec2(tileMin.x+(buttonWidth-typeWidth)*.5f, tileMin.y+51.0f+ImGui::GetTextLineHeight()),
+            ImGui::GetColorU32(kEditorMuted), typeLabel.c_str());
+        draw->PopClipRect();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s",path.filename().string().c_str());
 
         // Drag source: exporta la ruta del fitxer a l'Inspector.
@@ -4503,7 +4699,7 @@ void ImguiController::DrawAssetBrowser()
             ImGui::TextUnformatted("Deleting a folder also deletes its contents.");
         }
 
-        if (ImGui::Button("Delete") && canEditSceneFile)
+        if (EditorDangerButton("Delete") && canEditSceneFile)
         {
             if (!pendingDelete.empty() &&
                 pendingDelete != rootDir &&
