@@ -65,6 +65,28 @@ add_subdirectory(
 )
 
 # --------------------------------------------------
+# Assimp
+# --------------------------------------------------
+
+set(ASSIMP_DIR "${ENGINE_DIR}/ThirdParty/include/assimp")
+
+if(NOT EXISTS "${ASSIMP_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+            "Assimp no existeix a: ${ASSIMP_DIR}"
+    )
+endif()
+
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ZLIB ON CACHE BOOL "" FORCE)
+
+add_subdirectory(
+        "${ASSIMP_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/assimp"
+)
+
+# --------------------------------------------------
 # Read the projectFile components
 # --------------------------------------------------
 
@@ -420,6 +442,10 @@ target_include_directories(GraphicsEngine_GL BEFORE PRIVATE
 
         # Bullet Physics
         "${BULLET_DIR}/src"
+
+        # Assimp (source and generated headers)
+        "${ASSIMP_DIR}/include"
+        "${CMAKE_CURRENT_BINARY_DIR}/assimp/include"
 )
 
 # --------------------------------------------------
@@ -446,6 +472,9 @@ target_link_libraries(GraphicsEngine_GL PRIVATE
 
         # RmlUi
         RmlUi::RmlUi
+
+        # Assimp
+        assimp
 )
 
 # --------------------------------------------------
@@ -460,4 +489,5 @@ message(STATUS "Miniaudio: ENABLED")
 message(STATUS "Bullet Physics: ENABLED")
 message(STATUS "RmlUi: ENABLED")
 message(STATUS "ImGui: ENABLED")
+message(STATUS "Assimp: ENABLED")
 message(STATUS "--------------------------------------")

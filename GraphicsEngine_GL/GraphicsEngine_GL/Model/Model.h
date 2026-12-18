@@ -6,6 +6,10 @@
 #include "../Parameters/Globals.h"
 #include "../Texture/Texture.h"
 #include "Component/SerializableComponent.h"
+#include <assimp/include/assimp/scene.h>
+#include <assimp/include/assimp/anim.h>
+#include <assimp/include/assimp/postprocess.h>
+#include <assimp/include/assimp/mesh.h>
 
 class Mesh;
 
@@ -68,6 +72,7 @@ public:
 private:
     std::vector<unsigned int> _textures;
     unsigned int _totalTriangles, _totalVertices;
+    const aiScene* _scene = nullptr;
 
     template<class Self, class Visitor>
     static void VisitFields(Self& self, Visitor& visitor)
