@@ -62,6 +62,12 @@
       "source": "GraphicsEngine_GL/Audio/AudioListener.cpp"
     },
     {
+      "class": "Animator",
+      "name": "Animator",
+      "header": "GraphicsEngine_GL/Animator/Animator.h",
+      "source": "GraphicsEngine_GL/Animator/Animator.cpp"
+    },
+    {
       "class": "newcomponent",
       "name": "newcomponent",
       "header": "cmake-build-debug/Assets/newcomponent.h",

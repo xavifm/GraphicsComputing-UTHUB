@@ -56,6 +56,52 @@ void Mesh::SetupMesh()
     glBindVertexArray(0);
 }
 
+void Mesh::DrawNode(
+    const aiNode* node,
+    const Animator* animator,
+    const std::vector<Mesh*>& meshes,
+    int nodeTransformLoc)
+{
+    if (!node || !animator)
+        return;
+
+    if (node->mNumMeshes > 0)
+    {
+        const Mat4x4 transform =
+            animator->GetNodeTransform(node);
+
+        glUniformMatrix4fv(
+            nodeTransformLoc,
+            1,
+            GL_FALSE,
+            &transform.m[0][0]
+        );
+
+        for (unsigned int i = 0; i < node->mNumMeshes; ++i)
+        {
+            const unsigned int index = node->mMeshes[i];
+
+            if (index >= meshes.size())
+                continue;
+
+            Mesh* mesh = meshes[index];
+
+            if (mesh)
+                mesh->Draw();
+        }
+    }
+
+    for (unsigned int i = 0; i < node->mNumChildren; ++i)
+    {
+        DrawNode(
+            node->mChildren[i],
+            animator,
+            meshes,
+            nodeTransformLoc
+        );
+    }
+}
+
 void Mesh::Draw() const
 {
     glBindVertexArray(VAO);

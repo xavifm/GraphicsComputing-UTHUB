@@ -9,6 +9,8 @@
 #include <cstring>
 #include <filesystem>
 
+#include "Object/GameObject/GameObject.h"
+
 Model::Model() : _totalTriangles(0), _totalVertices(0) 
 {
 }
@@ -44,9 +46,7 @@ bool Model::LoadModel(
 
     FileName = fileName;
 
-    Assimp::Importer importer;
-
-    _scene = importer.ReadFile(
+    _scene = _importer.ReadFile(
         fullPathModel,
         aiProcess_Triangulate |
         aiProcess_GenSmoothNormals |
@@ -59,7 +59,7 @@ bool Model::LoadModel(
         (_scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE))
     {
         std::cerr << "[Assimp] "
-                  << importer.GetErrorString()
+                  << _importer.GetErrorString()
                   << std::endl;
 
         return false;
@@ -68,6 +68,10 @@ bool Model::LoadModel(
     for (unsigned int m = 0; m < _scene->mNumMeshes; m++)
     {
         const aiMesh* source = _scene->mMeshes[m];
+
+        std::cout << "[Model] Mesh: " << m
+          << " | Bones: " << source->mNumBones
+          << std::endl;
 
         std::vector<unsigned int> indices;
         std::vector<float> finalVertices;
@@ -142,9 +146,33 @@ void Model::Draw(unsigned int program) const
     if (_texture_attached)
         _texture_attached->Bind();
 
-    for (auto* mesh : _mesh_list)
+    Animator* animator =
+        GetAttachedGameObject()->GetComponent<Animator>();
+
+    const GLint useAnimationLoc =
+        glGetUniformLocation(program, "useAnimation");
+
+    if (animator && _scene && _scene->mRootNode &&
+        animator->IsBoundTo(*this))
     {
-        mesh->Draw();
+        glUniform1i(useAnimationLoc, GL_TRUE);
+
+        Mesh::DrawNode(
+            _scene->mRootNode,
+            animator,
+            _mesh_list,
+            glGetUniformLocation(program, "nodeTransform")
+        );
+
+        glUniform1i(useAnimationLoc, GL_FALSE);
+    }
+    else
+    {
+        glUniform1i(useAnimationLoc, GL_FALSE);
+
+        for (auto* mesh : _mesh_list)
+            if (mesh)
+                mesh->Draw();
     }
 
     if (_texture_attached)
@@ -197,5 +225,6 @@ std::unique_ptr<Texture> Model::SetupTexture(const std::string& textureName)
 void Model::Update()
 {
     Component::Update();
+
     Draw(program->GetProgramId());
 }

@@ -3,6 +3,8 @@
 #include <glad/glad.h>
 #include <iostream>
 
+#include "Animator.h"
+
 class Mesh
 {
 public:
@@ -11,6 +13,8 @@ public:
 
     void SetData(const std::vector<float>& vertexData, const std::vector<float>& texCoords, const std::vector<unsigned int>& indices);
     void Draw() const;
+
+    static void DrawNode(const aiNode* node, const Animator* animator, const std::vector<Mesh*>& meshes, int nodeTransformLoc);
 
     void DrawWireframe() const;
 

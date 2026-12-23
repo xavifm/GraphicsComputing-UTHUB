@@ -11,6 +11,9 @@
 #include <assimp/include/assimp/postprocess.h>
 #include <assimp/include/assimp/mesh.h>
 
+#include "Animator.h"
+#include "assimp/Importer.hpp"
+
 class Mesh;
 
 namespace model {
@@ -59,6 +62,7 @@ public:
 
     void SetScale(const Vector3D& newScale);
     Vector3D GetScale() const;
+    const aiScene* GetScene() { return _scene; };
 
     std::vector<Mesh*> _mesh_list;
 
@@ -73,6 +77,7 @@ private:
     std::vector<unsigned int> _textures;
     unsigned int _totalTriangles, _totalVertices;
     const aiScene* _scene = nullptr;
+    Assimp::Importer _importer;
 
     template<class Self, class Visitor>
     static void VisitFields(Self& self, Visitor& visitor)
