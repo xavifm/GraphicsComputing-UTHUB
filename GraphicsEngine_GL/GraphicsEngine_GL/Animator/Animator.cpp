@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 #include <utility>
 
@@ -242,12 +243,13 @@ void Animator::Bind(Model& model)
 {
     Unbind();
 
-    ownerModel = &model;
     scene = model.GetScene();
 
     if (!scene || !scene->mRootNode)
         return;
 
+    ownerModel = &model;
+    boundRevision = model.SceneRevision();
     ReadHierarchy(scene->mRootNode, Mat4x4());
 
     if (animatorEnabled &&
@@ -350,10 +352,10 @@ void Animator::SetSpeed(float value)
 
 bool Animator::IsBoundTo(const Model& model) const
 {
-    return ownerModel == &model
-        && scene != nullptr
-        && scene->mRootNode != nullptr
-        && !globalTransforms.empty();
+    const auto* live = model.GetScene();
+    return ownerModel == &model && boundRevision == model.SceneRevision()
+        && live && live == scene && live->mRootNode
+        && globalTransforms.count(live->mRootNode) != 0;
 }
 
 bool Animator::IsPlaying() const
@@ -371,21 +373,16 @@ void Animator::Update()
     const auto now = Clock::now();
     const float deltaTime = std::chrono::duration<float>(now - lastUpdate).count();
 
-    if (!ownerModel)
-    {
-        Model* model = GetAttachedGameObject()->GetComponent<Model>();
-
-        if (!model)
-        {
-            Unbind();
-            return;
-        }
-
-        Bind(*model);
-
+    auto* object = GetAttachedGameObject();
+    Model* model = object ? object->GetComponent<Model>() : nullptr;
+    if (!model || !model->GetScene()) {
+        Unbind();
         return;
     }
-
+    if (!IsBoundTo(*model)) {
+        Bind(*model);
+        return;
+    }
     Update(deltaTime);
 }
 
