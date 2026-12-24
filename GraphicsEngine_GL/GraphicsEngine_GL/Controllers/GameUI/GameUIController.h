@@ -1,11 +1,13 @@
 #pragma once
 
+#include <unordered_set>
 #include <RmlUi/Include/RmlUi/Core/Core.h>
 #include <RmlUi/Backends/RmlUi_Renderer_GL3.h>
 #include "Controller.h"
 #include "InputController.h"
+#include "RmlUi/Core/EventListener.h"
 
-class GameUIController : public Controller
+class GameUIController : public Controller, public Rml::EventListener
 {
 public:
     GameUIController(InputController* _inputController) { inputController = _inputController; }
@@ -31,6 +33,14 @@ public:
 
     void UnloadDocuments();
 
+    void ProcessEvent(Rml::Event &event);
+
+    Rml::Element* GetElement(std::string id);
+
+    std::string GetUIText(std::string id);
+    void SetUIText(std::string id, std::string text);
+    bool WasButtonClicked(std::string id);
+
 private:
     Rml::Context* context = nullptr;
     std::unique_ptr<RenderInterface_GL3> renderer;
@@ -45,4 +55,6 @@ private:
     bool viewportHovered = false;
     bool mouseWasPressed = false;
     bool uiMousePressed = false;
+
+    std::unordered_set<std::string> clickedButtons;
 };

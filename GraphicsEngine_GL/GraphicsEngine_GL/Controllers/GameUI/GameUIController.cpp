@@ -68,6 +68,8 @@ bool GameUIController::Init()
         return false;
     }
 
+    context->AddEventListener("click", this, true);
+
     if (!Rml::LoadFontFace(
         "./Lato-Regular.ttf"))
     {
@@ -221,6 +223,7 @@ void GameUIController::Shutdown()
     {
         Rml::RemoveContext(context->GetName());
         context = nullptr;
+        clickedButtons.clear();
     }
 }
 
@@ -235,4 +238,75 @@ void GameUIController::UnloadDocuments()
         return;
 
     context->UnloadAllDocuments();
+    clickedButtons.clear();
+}
+
+void GameUIController::ProcessEvent(Rml::Event& event)
+{
+    if (event.GetType() != "click")
+        return;
+
+    Rml::Element* element = event.GetTargetElement();
+
+    while (element)
+    {
+        if (element->GetTagName() == "button")
+        {
+            std::string id = element->GetId();
+            auto clickedButton = clickedButtons.find(id);
+
+            if (clickedButton == clickedButtons.end())
+                clickedButtons.insert(id);
+
+            return;
+        }
+
+        element = element->GetParentNode();
+    }
+}
+
+Rml::Element* GameUIController::GetElement(std::string id)
+{
+    if (!context)
+        return nullptr;
+
+    for (int i = 0; i < context->GetNumDocuments(); ++i)
+    {
+        auto* document = context->GetDocument(i);
+        Rml::Element* element = document->GetElementById(id);
+
+        return element;
+    }
+}
+
+std::string GameUIController::GetUIText(std::string id)
+{
+    Rml::Element* element = GetElement(id);
+
+    if (!element)
+        return "";
+
+    return element->GetInnerRML();
+
+}
+
+void GameUIController::SetUIText(std::string id, std::string text)
+{
+    Rml::Element* element = GetElement(id);
+
+    if (!element)
+        return;
+
+    element->SetInnerRML(text);
+}
+
+bool GameUIController::WasButtonClicked(std::string id)
+{
+    auto it = clickedButtons.find(id);
+
+    if (it == clickedButtons.end())
+        return false;
+
+    clickedButtons.erase(it);
+    return true;
 }
