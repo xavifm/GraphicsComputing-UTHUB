@@ -39,7 +39,11 @@ public:
 
     std::string GetUIText(std::string id);
     void SetUIText(std::string id, std::string text);
+    
     bool WasButtonClicked(std::string id);
+
+    void SetUISliderValue(std::string id, float value);
+    float GetUISliderValue(std::string id);
 
 private:
     Rml::Context* context = nullptr;
@@ -57,4 +61,6 @@ private:
     bool uiMousePressed = false;
 
     std::unordered_set<std::string> clickedButtons;
+
+    const float PERCENTAGE_MULTIPLIER = 100.f;
 };

@@ -5,6 +5,7 @@
 #include "RmlUi/Core/Element.h"
 #include "GLFW/glfw3.h"
 #include "RmlUi/Core/ElementDocument.h"
+#include "RmlUi/Core/Elements/ElementFormControlInput.h"
 
 GameUIController::~GameUIController() = default;
 
@@ -309,4 +310,27 @@ bool GameUIController::WasButtonClicked(std::string id)
 
     clickedButtons.erase(it);
     return true;
+}
+
+void GameUIController::SetUISliderValue(std::string id, float value)
+{
+    auto* element = dynamic_cast<Rml::ElementFormControlInput*>(GetElement(id));
+
+    if (!element)
+        return;
+
+    float finalFloat = value * PERCENTAGE_MULTIPLIER;
+
+    element->SetValue(std::to_string(finalFloat));
+}
+
+float GameUIController::GetUISliderValue(std::string id)
+{
+    auto* element = dynamic_cast<Rml::ElementFormControlInput*>(GetElement(id));
+
+    if (!element)
+        return -1.f;
+
+    return std::stof(element->GetValue());
+
 }
