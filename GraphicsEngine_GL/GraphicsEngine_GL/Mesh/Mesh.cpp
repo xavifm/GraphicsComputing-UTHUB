@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cmath>
 #include <stdexcept>
+#include "CpuSkin.h"
+#include <iostream>
 
 namespace {
 struct Attributes {
@@ -164,9 +166,6 @@ void Mesh::Destroy()
     inds.clear();
     vertexCount=indexCount=0;
 }
-
-#include "CpuSkin.h"
-#include <iostream>
 
 void Mesh::DrawCpu(const aiNode* node, const Animator& animator, const std::vector<Mesh*>& meshes, const aiScene& scene, bool trace)
 {
