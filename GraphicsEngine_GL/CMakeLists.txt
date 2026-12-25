@@ -259,6 +259,8 @@ set(STB_IMAGE_CPP
         GraphicsEngine_GL/Controllers/Refactor/RefactorEngine.h
         GraphicsEngine_GL/Animator/Animator.cpp
         GraphicsEngine_GL/Animator/Animator.h
+        GraphicsEngine_GL/Engine/Engine.cpp
+        GraphicsEngine_GL/Engine/Engine.h
 )
 
 file(WRITE "${STB_IMAGE_CPP}"
