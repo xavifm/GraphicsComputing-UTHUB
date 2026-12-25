@@ -424,23 +424,28 @@ bool WorldController::CleanUp()
 
 void WorldController::DestroyScene()
 {
+    targetCamera = nullptr;
+    gameFrameBufferController = nullptr;
+
     ClearPhysicsBodies();
 
     for (GameObject*& object : GameObjects)
     {
-        if (object == nullptr)
+        if (!object)
             continue;
 
         object->Destroy();
+
         delete object;
         object = nullptr;
     }
 
     GameObjects.clear();
 
-    if (objectTest != nullptr)
+    if (objectTest)
     {
         objectTest->Destroy();
+
         delete objectTest;
         objectTest = nullptr;
     }
@@ -612,40 +617,67 @@ void WorldController::ClearPhysicsBodies()
 }
 
 
-bool WorldController::LoadWorld(std::string _fileName, bool _loadingBackup)
+bool WorldController::LoadWorld(
+    std::string _fileName,
+    bool _loadingBackup)
 {
-    bool success = false;
-
     if (!worldLoader)
         worldLoader = new WorldLoader();
 
     DestroyScene();
 
-    std::vector<GameObject*> objects = worldLoader->GetWorldObjects(_fileName, this, _loadingBackup);
+    std::vector<GameObject*> objects =
+        worldLoader->GetWorldObjects(
+            _fileName,
+            this,
+            _loadingBackup
+        );
 
-    for (auto Object: objects)
+    for (auto* object : objects)
     {
-        Model* model = Object->GetComponent<Model>();
+        if (!object)
+            continue;
+
+        Model* model = object->GetComponent<Model>();
 
         if (model)
         {
-            model->LoadModel(model->FileName, model->TextureName);
+            model->LoadModel(
+                model->FileName,
+                model->TextureName
+            );
         }
 
-        AddGameObject(Object);
-
-        if (Object->parentName != "")
-        {
-            Object->parent = FindGameObject(Object->parentName);
-        }
-
-        Object->Start();
-
-        if (!success)
-            success = true;
+        AddGameObject(object);
     }
 
-    return success;
+    for (auto* object : GameObjects)
+    {
+        if (!object->parentName.empty())
+        {
+            object->parent =
+                FindGameObject(object->parentName);
+        }
+    }
+
+    // Inicialitzar els objectes
+    for (auto* object : GameObjects)
+    {
+        object->Start();
+    }
+
+    // Recuperar la càmera de joc
+    BindView();
+
+    if (targetCamera)
+    {
+        targetCamera->Update();
+
+        gameFrameBufferController =
+            targetCamera->frameBufferController;
+    }
+
+    return !GameObjects.empty();
 }
 
 GameObject* WorldController::FindGameObject(std::string _name)
