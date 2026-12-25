@@ -668,6 +668,18 @@ namespace
         }
     }
 
+    bool IsGameObjectNameTaken(const WorldController& world,
+                               const std::string& name,
+                               const GameObject* ignored = nullptr)
+    {
+        for (GameObject* object : world.GameObjects)
+        {
+            if (object != nullptr && object != ignored && object->GetName() == name)
+                return true;
+        }
+        return false;
+    }
+
     GameObject* CreateGameObject(
         WorldController* worldController,
         const std::string& baseName,
@@ -682,11 +694,15 @@ namespace
             Vector3D(0.0f, 0.0f, 0.0f),
             Vector3D(1.0f, 1.0f, 1.0f), worldController);
 
-        const std::size_t objectNumber =
-            worldController->GameObjects.size() + 1;
+        std::size_t objectNumber = worldController->GameObjects.size() + 1;
+        std::string candidate;
+        do
+        {
+            candidate = baseName + " " + std::to_string(objectNumber++);
+        }
+        while (IsGameObjectNameTaken(*worldController, candidate, gameObject));
 
-        gameObject->SetName(
-            baseName + " " + std::to_string(objectNumber));
+        gameObject->SetName(candidate);
 
         if (addModel)
         {
@@ -2291,6 +2307,8 @@ update_status ImguiController::PostUpdate()
         if (sceneOpen)
         {
             GameObject* gameObjectToDelete = nullptr;
+            GameObject* emptyParent = nullptr;
+            ImGuiID emptyParentNodeId = 0;
 
             auto& sceneObjects = gameObjects;
 
@@ -2374,10 +2392,12 @@ update_status ImguiController::PostUpdate()
                                  ImGuiTreeNodeFlags_NoTreePushOnOpen;
                     }
 
+                    const char* nodeLabel = "##GameObjectHierarchyNode";
+                    const ImGuiID nodeId = ImGui::GetID(nodeLabel);
                     if (selectedGameObject == gameObject)
                         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(.22f,.36f,.56f,1));
                     const bool nodeOpen = ImGui::TreeNodeEx(
-                        "##GameObjectHierarchyNode",
+                        nodeLabel,
                         flags,
                         "%s",
                         visibleName.c_str());
@@ -2451,6 +2471,12 @@ update_status ImguiController::PostUpdate()
 
                     if (ImGui::BeginPopupContextItem("GameObjectContextMenu"))
                     {
+                        if (ImGui::MenuItem("Create Empty as Child"))
+                        {
+                            emptyParent = gameObject;
+                            emptyParentNodeId = nodeId;
+                        }
+
                         ImGui::Separator();
 
                         if (ImGui::MenuItem("Delete"))
@@ -2489,6 +2515,17 @@ update_status ImguiController::PostUpdate()
                     drawnObjects.find(gameObject) == drawnObjects.end())
                 {
                     drawGameObject(drawGameObject, gameObject);
+                }
+            }
+
+            // Afegim el fill després del recorregut per no invalidar els iteradors.
+            if (emptyParent != nullptr && gameObjectToDelete == nullptr)
+            {
+                if (GameObject* child = CreateGameObject(worldController, "GameObject", false))
+                {
+                    child->parent = emptyParent;
+                    selectedGameObject = child;
+                    ImGui::GetStateStorage()->SetInt(emptyParentNodeId, 1);
                 }
             }
 
@@ -2643,6 +2680,7 @@ update_status ImguiController::PostUpdate()
         ImGui::TextDisabled("OBJECT NAME");
         ImGui::SetNextItemWidth(-1.0f);
 
+        ImGui::PushID(selectedGameObject);
         if (ImGui::InputText(
                 "##GameObjectName",
                 nameBuffer,
@@ -2650,8 +2688,24 @@ update_status ImguiController::PostUpdate()
                 ImGuiInputTextFlags_EnterReturnsTrue) ||
             ImGui::IsItemDeactivatedAfterEdit())
         {
-            selectedGameObject->SetName(nameBuffer);
+            if (worldController != nullptr && currentName != nameBuffer)
+            {
+                if (IsGameObjectNameTaken(*worldController, nameBuffer, selectedGameObject))
+                    ImGui::OpenPopup("Nom duplicat");
+                else
+                    selectedGameObject->SetName(nameBuffer);
+            }
         }
+
+        if (ImGui::BeginPopupModal("Nom duplicat", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted("Ja hi ha un GameObject amb aquest nom a l'escena.");
+            ImGui::TextUnformatted("Tria un altre nom.");
+            if (ImGui::Button("D'acord"))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
 
         ImGui::Spacing();
         ImGui::Separator();

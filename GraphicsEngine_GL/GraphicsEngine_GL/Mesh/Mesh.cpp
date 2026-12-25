@@ -182,7 +182,7 @@ void Mesh::DrawCpu(const aiNode* node, const Animator& animator, const std::vect
         if(trace)
         {
             double sample=0;
-            
+
             for(unsigned k=0;k<pose.size();++k)
                 sample+=pose[k].p[0]+2.0*pose[k].p[1]+3.0*pose[k].p[2];
         }
