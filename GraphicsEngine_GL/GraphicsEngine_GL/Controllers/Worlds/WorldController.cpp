@@ -33,12 +33,13 @@ static std::string ReadTextFile(const std::string& fileName)
     return ss.str();
 }
 
-WorldController::WorldController(FrameBufferController* _frameBuffer, GameUIController* _gameUI, InputController* _inputController, AudioController* _audioController)
+WorldController::WorldController(FrameBufferController* _frameBuffer, GameUIController* _gameUI, InputController* _inputController, AudioController* _audioController, int _mode)
 {
     frameBufferController = _frameBuffer;
     gameUIController = _gameUI;
     inputController = _inputController;
     audioController = _audioController;
+    mode = _mode;
 }
 
 WorldController::~WorldController() {}
@@ -639,6 +640,7 @@ bool WorldController::LoadWorld(
             continue;
 
         Model* model = object->GetComponent<Model>();
+        CameraComponent* cameraComponent = object->GetComponent<CameraComponent>();
 
         if (model)
         {
@@ -647,6 +649,9 @@ bool WorldController::LoadWorld(
                 model->TextureName
             );
         }
+
+        if (cameraComponent)
+            cameraComponent->Initialize(mode);
 
         AddGameObject(object);
     }

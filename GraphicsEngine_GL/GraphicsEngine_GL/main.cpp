@@ -7,7 +7,7 @@ int main()
 {
     Engine* EngineController = new Engine();
 
-    EngineController->StartApplication(Engine::EDITOR_MODE);
+    EngineController->StartApplication(Engine::PLAY_MODE);
     Application* App = EngineController->GetApplication();
 
     while (true)

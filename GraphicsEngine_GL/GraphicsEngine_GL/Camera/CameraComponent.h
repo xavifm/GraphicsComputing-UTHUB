@@ -53,6 +53,8 @@ public:
 
     void Update();
 
+    void Initialize(int _mode);
+
 private:
     template<class Self, class Visitor>
     //Here you should list all the variables visible to the editor

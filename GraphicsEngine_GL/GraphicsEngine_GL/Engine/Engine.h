@@ -13,7 +13,7 @@
 class Engine
 {
 public:
-    enum RunTimeMode { EDITOR_MODE, PLAY_MODE };
+    enum RunTimeMode { PLAY_MODE, EDITOR_MODE };
     Application* GetApplication() { return application; };
     bool StartApplication(RunTimeMode _mode);
 

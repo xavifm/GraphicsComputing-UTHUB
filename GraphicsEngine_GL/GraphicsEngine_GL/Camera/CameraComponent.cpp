@@ -6,9 +6,6 @@
 CameraComponent::CameraComponent()
 {
     cameraController = nullptr;
-
-    frameBufferController = new FrameBufferController(1);
-    frameBufferController->Init();
 }
 
 CameraComponent::~CameraComponent()
@@ -58,4 +55,10 @@ void CameraComponent::Update()
     );
 
     cameraController->Update();
+}
+
+void CameraComponent::Initialize(int _mode)
+{
+    frameBufferController = new FrameBufferController(_mode);
+    frameBufferController->Init();
 }

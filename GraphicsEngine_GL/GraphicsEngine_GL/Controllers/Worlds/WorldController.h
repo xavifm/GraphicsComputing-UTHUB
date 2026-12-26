@@ -41,7 +41,7 @@ enum SCENE_STATUS {
 class WorldController : public Controller
 {
 public:
-    WorldController(FrameBufferController *_frameBuffer, GameUIController *_gameUI, InputController *_inputController, AudioController* _audioController);
+    WorldController(FrameBufferController *_frameBuffer, GameUIController *_gameUI, InputController *_inputController, AudioController* _audioController, int _mode);
 
     ~WorldController();
 
@@ -120,6 +120,8 @@ private:
     void UpdatePhysics(float deltaTime);
     void SyncPhysicsTransforms();
     void ClearPhysicsBodies();
+
+    int mode = -1;
 
     const int MAX_LIGHTS = 100;
 

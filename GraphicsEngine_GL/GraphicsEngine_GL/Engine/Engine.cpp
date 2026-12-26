@@ -11,7 +11,7 @@ bool Engine::StartApplication(RunTimeMode _mode)
 
     openGLController = new OpenGLController();
 
-    frameBufferController = new FrameBufferController(0);
+    frameBufferController = new FrameBufferController(_mode);
 
     inputController = new InputController();
 
@@ -23,20 +23,25 @@ bool Engine::StartApplication(RunTimeMode _mode)
         frameBufferController,
         gameUIController,
         inputController,
-        audioController
+        audioController,
+        _mode
     );
 
-    //if(_mode == EDITOR_MODE)
-    worldController->SceneToLoad = LastLoadedWorld;
+    if(_mode == EDITOR_MODE)
+        worldController->SceneToLoad = LastLoadedWorld;
 
-    auto* refactorEngineController = new RefactorEngine();
+    if (_mode == EDITOR_MODE)
+    {
+        refactorEngineController = new RefactorEngine();
 
-    auto* imguiController = new ImguiController(
-        windowController,
-        frameBufferController,
-        worldController,
-        refactorEngineController
-    );
+
+        imguiController = new ImguiController(
+            windowController,
+            frameBufferController,
+            worldController,
+            refactorEngineController
+        );
+    }
 
     auto* engineController = new EngineController(imguiController);
 
@@ -44,14 +49,20 @@ bool Engine::StartApplication(RunTimeMode _mode)
     application->AddController(openGLController);
     application->AddController(frameBufferController);
     application->AddController(worldController);
-    application->AddController(imguiController);
+
+    if (_mode == EDITOR_MODE)
+        application->AddController(imguiController);
+
     application->AddController(engineController);
     application->AddController(audioController);
 
     auto& controllers = application->GetControllers();
 
-    std::swap(controllers[1], controllers[4]);
-    std::swap(controllers[4], controllers[2]);
+    if (_mode == EDITOR_MODE)
+    {
+        std::swap(controllers[1], controllers[4]);
+        std::swap(controllers[4], controllers[2]);
+    }
 
     controllers.insert(
         controllers.begin() + 3,
@@ -66,6 +77,12 @@ bool Engine::StartApplication(RunTimeMode _mode)
 
         delete application;
         return false;
+    }
+
+    if (_mode == PLAY_MODE)
+    {
+        worldController->LoadWorld(LastLoadedWorld);
+        worldController->SceneStatus = SCENE_STATUS::RUNNING;
     }
 
     return true;

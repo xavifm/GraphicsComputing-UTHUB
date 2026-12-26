@@ -11,6 +11,9 @@ FrameBufferController::~FrameBufferController()
 
 bool FrameBufferController::Init()
 {
+    if (_fbo == 0)
+        return true;
+
     glGenFramebuffers(1, &_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
 
@@ -81,6 +84,9 @@ void FrameBufferController::Resize(int width, int height)
     _width = width;
     _height = height;
 
+    if (_fbo == 0)
+        return;
+
     glBindTexture(GL_TEXTURE_2D, _colorTexture);
     glTexImage2D(
         GL_TEXTURE_2D,
@@ -105,6 +111,9 @@ void FrameBufferController::Resize(int width, int height)
 
 bool FrameBufferController::CleanUp()
 {
+    if (_fbo == 0)
+        return true;
+
     if (_rbo)
         glDeleteRenderbuffers(1, &_rbo);
 
