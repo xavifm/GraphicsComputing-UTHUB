@@ -7,7 +7,12 @@ int main()
 {
     Engine* EngineController = new Engine();
 
+#if GE_PLAY_BUILD
     EngineController->StartApplication(Engine::PLAY_MODE);
+#else
+    EngineController->StartApplication(Engine::EDITOR_MODE);
+#endif
+
     Application* App = EngineController->GetApplication();
 
     while (true)

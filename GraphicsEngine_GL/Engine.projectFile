@@ -70,32 +70,32 @@
     {
       "class": "newcomponent",
       "name": "newcomponent",
-      "header": "cmake-build-debug/Assets/newcomponent.h",
-      "source": "cmake-build-debug/Assets/newcomponent.cpp"
+      "header": "cmake-build-play/Assets/newcomponent.h",
+      "source": "cmake-build-play/Assets/newcomponent.cpp"
     },
     {
       "class": "CameraComponentodfaakkkggdggdfg",
       "name": "CameraComponentodfaakkkggdggdfg",
-      "header": "cmake-build-debug/Assets/CameraComponentodfaakkkggdggdfg.h",
-      "source": "cmake-build-debug/Assets/CameraComponentodfaakkkggdggdfg.cpp"
+      "header": "cmake-build-play/Assets/CameraComponentodfaakkkggdggdfg.h",
+      "source": "cmake-build-play/Assets/CameraComponentodfaakkkggdggdfg.cpp"
     },
     {
       "class": "UIComponentA",
       "name": "UIComponentA",
-      "header": "cmake-build-debug/Assets/UIComponentA.h",
-      "source": "cmake-build-debug/Assets/UIComponentA.cpp"
+      "header": "cmake-build-play/Assets/UIComponentA.h",
+      "source": "cmake-build-play/Assets/UIComponentA.cpp"
     },
     {
       "class": "bnvvbnvbnbvnvbnvbn",
       "name": "bnvvbnvbnbvnvbnvbn",
-      "header": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.h",
-      "source": "cmake-build-debug/Assets/bnvvbnvbnbvnvbnvbn.cpp"
+      "header": "cmake-build-play/Assets/bnvvbnvbnbvnvbnvbn.h",
+      "source": "cmake-build-play/Assets/bnvvbnvbnbvnvbnvbn.cpp"
     },
     {
       "class": "DoorLogic",
       "name": "DoorLogic",
-      "header": "cmake-build-debug/Assets/DoorLogic.h",
-      "source": "cmake-build-debug/Assets/DoorLogic.cpp"
+      "header": "cmake-build-play/Assets/DoorLogic.h",
+      "source": "cmake-build-play/Assets/DoorLogic.cpp"
     }
   ]
 }

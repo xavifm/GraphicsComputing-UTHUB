@@ -251,17 +251,11 @@ if(NOT EXISTS "${STB_IMAGE_HEADER}")
     )
 endif()
 
-# Only one implementation of stb_image.
-
 set(STB_IMAGE_CPP
         "${GENERATED_DIR}/stb_image_impl.cpp"
-        GraphicsEngine_GL/Controllers/Refactor/RefactorEngine.cpp
-        GraphicsEngine_GL/Controllers/Refactor/RefactorEngine.h
-        GraphicsEngine_GL/Animator/Animator.cpp
-        GraphicsEngine_GL/Animator/Animator.h
-        GraphicsEngine_GL/Engine/Engine.cpp
-        GraphicsEngine_GL/Engine/Engine.h
 )
+
+file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
 file(WRITE "${STB_IMAGE_CPP}"
         "#define STB_IMAGE_IMPLEMENTATION\n"
@@ -386,6 +380,26 @@ add_executable(GraphicsEngine_GL
 )
 
 # --------------------------------------------------
+# Engine Mode (PLAY / EDITOR)
+# --------------------------------------------------
+
+option(GE_PLAY "Build game" OFF)
+
+if(GE_PLAY)
+
+    target_compile_definitions(GraphicsEngine_GL PRIVATE GE_PLAY_BUILD=1)
+
+    message(STATUS "Engine Mode: PLAY_MODE")
+
+else()
+
+    target_compile_definitions(GraphicsEngine_GL PRIVATE GE_PLAY_BUILD=0)
+
+    message(STATUS "Engine Mode: EDITOR_MODE")
+
+endif()
+
+# --------------------------------------------------
 # RmlUi OpenGL 3 Backend
 # --------------------------------------------------
 
@@ -495,3 +509,78 @@ message(STATUS "RmlUi: ENABLED")
 message(STATUS "ImGui: ENABLED")
 message(STATUS "Assimp: ENABLED")
 message(STATUS "--------------------------------------")
+
+# Linux distribution. Editor never looks for packaging tools or assets.
+if(GE_PLAY AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    option(GE_AUTO_PACKAGE "Package the game after linking Play" ON)
+    set(GE_EDITOR_DIR "${PROJECT_DIR}/cmake-build-editor" CACHE PATH
+        "Directory containing the editor's runtime resources")
+    set(GE_PLAY_FILES "Assets;fragment.glsl;vertex.glsl;Lato-Regular.ttf;forest_nature_set_all_in.obj;testScene.sav"
+        CACHE STRING "Game resources relative to GE_EDITOR_DIR")
+    if("${GE_PLAY_FILES}" STREQUAL "")
+        message(FATAL_ERROR "GE_PLAY_FILES és buit")
+    endif()
+    find_program(LINUXDEPLOY NAMES linuxdeploy linuxdeploy-x86_64.AppImage
+                 linuxdeploy-aarch64.AppImage HINTS "${PROJECT_DIR}/tools")
+    set(GE_PACKER "${PROJECT_DIR}/package_game.py")
+    set(GE_IMAGE "${CMAKE_CURRENT_BINARY_DIR}/GraphicsEngine_GL.AppImage")
+    set(GE_COMMAND "${Python3_EXECUTABLE}" "${GE_PACKER}"
+        "${GE_EDITOR_DIR}" "$<TARGET_FILE:GraphicsEngine_GL>"
+        "${LINUXDEPLOY}" "${CMAKE_CURRENT_BINARY_DIR}" ${GE_PLAY_FILES})
+
+    add_custom_target(PreparePlayAssets
+        COMMAND "${Python3_EXECUTABLE}" "${GE_PACKER}" --stage
+            "${GE_EDITOR_DIR}" "${CMAKE_CURRENT_BINARY_DIR}" ${GE_PLAY_FILES}
+        COMMENT "Preparant recursos per executar Play a CLion"
+        VERBATIM)
+    add_dependencies(GraphicsEngine_GL PreparePlayAssets)
+
+    add_custom_target(CheckPlayAssets
+        COMMAND "${Python3_EXECUTABLE}" "${GE_PACKER}" --check
+            "${GE_EDITOR_DIR}" ${GE_PLAY_FILES}
+        VERBATIM USES_TERMINAL)
+
+    # Explicit rebuild also works if only data changed or the image was deleted.
+    add_custom_target(PlayPackage
+        COMMAND ${GE_COMMAND}
+        DEPENDS GraphicsEngine_GL
+        COMMENT "Empaquetant GraphicsEngine_GL.AppImage"
+        VERBATIM USES_TERMINAL)
+
+    set(GE_READY TRUE)
+    if(NOT LINUXDEPLOY OR NOT EXISTS "${LINUXDEPLOY}")
+        set(GE_READY FALSE)
+        message(WARNING "Cal linuxdeploy per crear l'AppImage. Defineix -DLINUXDEPLOY=/ruta/absoluta/linuxdeploy")
+    endif()
+    foreach(item IN LISTS GE_PLAY_FILES)
+        if(NOT EXISTS "${GE_EDITOR_DIR}/${item}")
+            set(GE_READY FALSE)
+            message(WARNING "Falta el recurs ${item}. Revisa GE_PLAY_FILES.")
+        endif()
+    endforeach()
+    if(GE_AUTO_PACKAGE AND GE_READY)
+        # With Makefiles/Ninja, refresh the package even on asset-only edits.
+        set(GE_INPUTS "${GE_PACKER}" "${LINUXDEPLOY}")
+        foreach(item IN LISTS GE_PLAY_FILES)
+            if(IS_DIRECTORY "${GE_EDITOR_DIR}/${item}")
+                file(GLOB_RECURSE files CONFIGURE_DEPENDS "${GE_EDITOR_DIR}/${item}/*")
+                list(APPEND GE_INPUTS ${files})
+            else()
+                list(APPEND GE_INPUTS "${GE_EDITOR_DIR}/${item}")
+            endif()
+        endforeach()
+        list(REMOVE_DUPLICATES GE_INPUTS)
+        list(SORT GE_INPUTS)
+        set(GE_MANIFEST "${GENERATED_DIR}/package-inputs.txt")
+        file(CONFIGURE OUTPUT "${GE_MANIFEST}" CONTENT "@GE_INPUTS@\n@GE_PLAY_FILES@\n" @ONLY)
+        set_property(TARGET GraphicsEngine_GL APPEND PROPERTY LINK_DEPENDS
+            "${GE_MANIFEST}" ${GE_INPUTS})
+        add_custom_command(TARGET GraphicsEngine_GL POST_BUILD
+            COMMAND ${GE_COMMAND}
+            COMMENT "Creant ${GE_IMAGE}"
+            VERBATIM)
+        message(STATUS "Play: AppImage després de l'enllaç")
+    else()
+        message(STATUS "Play: només binari automàtic. PlayPackage disponible manualment.")
+    endif()
+endif()
