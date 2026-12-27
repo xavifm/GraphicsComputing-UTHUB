@@ -25,6 +25,6 @@ private:
     GLuint _colorTexture = 0;
     GLuint _rbo = 0;
 
-    int _width = 1280;
-    int _height = 720;
+    int _width = SCREEN_WIDTH;
+    int _height = SCREEN_HEIGHT;
 };

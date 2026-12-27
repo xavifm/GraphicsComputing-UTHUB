@@ -72,11 +72,13 @@ bool FrameBufferController::Init()
 void FrameBufferController::Bind()
 {
     glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
+    glViewport(0, 0, _width, _height);
 }
 
 void FrameBufferController::Unbind()
 {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, _width, _height);
 }
 
 void FrameBufferController::Resize(int width, int height)

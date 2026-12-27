@@ -195,7 +195,7 @@ update_status WorldController::Update()
 
         framebuffer->Bind();
 
-        glViewport(0, 0, 1280, 720);
+        //glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 
         // Reset OpenGL state
         glEnable(GL_DEPTH_TEST);
@@ -374,7 +374,7 @@ update_status WorldController::Update()
         {
             gameFrameBufferController->Bind();
 
-            glViewport(0, 0, 1280, 720);
+            //glViewport(0, 0, 1920, 1080);
 
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_SCISSOR_TEST);

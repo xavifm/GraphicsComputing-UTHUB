@@ -406,6 +406,12 @@ struct Mat4x4 {
 
 };
 
+#if GE_PLAY_BUILD
+#define SCREEN_WIDTH 1920
+#define SCREEN_HEIGHT 1080
+#else
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
+#endif
+
 #define SCREEN_SIZE 1.0f

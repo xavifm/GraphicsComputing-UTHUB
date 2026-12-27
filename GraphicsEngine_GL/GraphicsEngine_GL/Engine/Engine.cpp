@@ -15,7 +15,7 @@ bool Engine::StartApplication(RunTimeMode _mode)
 
     inputController = new InputController();
 
-    gameUIController = new GameUIController(inputController);
+    gameUIController = new GameUIController(inputController, _mode);
 
     audioController = new AudioController();
 

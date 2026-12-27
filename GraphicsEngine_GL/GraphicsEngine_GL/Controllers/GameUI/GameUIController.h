@@ -10,7 +10,7 @@
 class GameUIController : public Controller, public Rml::EventListener
 {
 public:
-    GameUIController(InputController* _inputController) { inputController = _inputController; }
+    GameUIController(InputController* _inputController, int _mode) { inputController = _inputController; mode = _mode; }
     ~GameUIController() override;
 
     void SetViewport(float x, float y, float width, float height);
@@ -55,6 +55,8 @@ private:
 
     float viewportWidth = 0.0f;
     float viewportHeight = 0.0f;
+
+    int mode;
 
     bool viewportHovered = false;
     bool mouseWasPressed = false;

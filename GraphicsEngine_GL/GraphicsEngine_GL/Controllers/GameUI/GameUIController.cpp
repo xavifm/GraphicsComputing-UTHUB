@@ -55,7 +55,7 @@ bool GameUIController::Init()
 
     context = Rml::CreateContext(
         "GameUI",
-        Rml::Vector2i(1280, 720)
+        Rml::Vector2i(SCREEN_WIDTH, SCREEN_HEIGHT)
     );
 
     if (!context)
@@ -98,8 +98,8 @@ update_status GameUIController::Update()
     Vector2D mousePosition =
         inputController->GetMousePosition();
 
-    float localX = mousePosition.x - viewportX;
-    float localY = mousePosition.y - viewportY;
+    float localX = (mode == 1) ? mousePosition.x - viewportX : mousePosition.x;
+    float localY = (mode == 1) ? mousePosition.y - viewportY : mousePosition.y;
 
     bool mousePressed = inputController->GetMouseButton(
         GLFW_MOUSE_BUTTON_LEFT,
@@ -115,6 +115,9 @@ update_status GameUIController::Update()
         localX < viewportWidth &&
         localY < viewportHeight;
 
+    if (mode == 0)
+        inside = true;
+
     if (inside)
     {
         Rml::Vector2i dimensions = context->GetDimensions();
@@ -127,7 +130,10 @@ update_status GameUIController::Update()
             localY * dimensions.y / viewportHeight
         );
 
-        ProcessMouseMove(mouseX, mouseY);
+        if (mode == 1)
+            ProcessMouseMove(mouseX, mouseY);
+        else
+            ProcessMouseMove(localX, localY);
 
         if (mousePressed && !mouseWasPressed)
         {
