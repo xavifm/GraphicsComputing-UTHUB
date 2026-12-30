@@ -1,0 +1,101 @@
+{
+  "name": "GraphicsEngine_GL",
+  "components": [
+    {
+      "class": "Model",
+      "name": "Model",
+      "header": "GraphicsEngine_GL/Model/Model.h",
+      "source": "GraphicsEngine_GL/Model/Model.cpp"
+    },
+    {
+      "class": "RigidBody",
+      "name": "RigidBody",
+      "header": "GraphicsEngine_GL/Rigidbody/RigidBody.h",
+      "source": "GraphicsEngine_GL/Rigidbody/RigidBody.cpp"
+    },
+    {
+      "class": "Light",
+      "name": "Light",
+      "header": "GraphicsEngine_GL/Light/Light.h",
+      "source": "GraphicsEngine_GL/Light/Light.cpp"
+    },
+    {
+      "class": "BoxCollider",
+      "name": "BoxCollider",
+      "header": "GraphicsEngine_GL/BoxCollider/BoxCollider.h",
+      "source": "GraphicsEngine_GL/BoxCollider/BoxCollider.cpp"
+    },
+    {
+      "class": "SphereCollider",
+      "name": "SphereCollider",
+      "header": "GraphicsEngine_GL/SphereCollider/SphereCollider.h",
+      "source": "GraphicsEngine_GL/SphereCollider/SphereCollider.cpp"
+    },
+    {
+      "class": "CapsuleCollider",
+      "name": "CapsuleCollider",
+      "header": "GraphicsEngine_GL/CapsuleCollider/CapsuleCollider.h",
+      "source": "GraphicsEngine_GL/CapsuleCollider/CapsuleCollider.cpp"
+    },
+    {
+      "class": "UIComponent",
+      "name": "UIComponent",
+      "header": "GraphicsEngine_GL/GameUI/UIComponent.h",
+      "source": "GraphicsEngine_GL/GameUI/UIComponent.cpp"
+    },
+    {
+      "class": "CameraComponent",
+      "name": "CameraComponent",
+      "header": "GraphicsEngine_GL/Camera/CameraComponent.h",
+      "source": "GraphicsEngine_GL/Camera/CameraComponent.cpp"
+    },
+    {
+      "class": "AudioSource",
+      "name": "AudioSource",
+      "header": "GraphicsEngine_GL/Audio/AudioSource.h",
+      "source": "GraphicsEngine_GL/Audio/AudioSource.cpp"
+    },
+    {
+      "class": "AudioListener",
+      "name": "AudioListener",
+      "header": "GraphicsEngine_GL/Audio/AudioListener.h",
+      "source": "GraphicsEngine_GL/Audio/AudioListener.cpp"
+    },
+    {
+      "class": "Animator",
+      "name": "Animator",
+      "header": "GraphicsEngine_GL/Animator/Animator.h",
+      "source": "GraphicsEngine_GL/Animator/Animator.cpp"
+    },
+    {
+      "class": "newcomponent",
+      "name": "newcomponent",
+      "header": "cmake-build-play/Assets/newcomponent.h",
+      "source": "cmake-build-play/Assets/newcomponent.cpp"
+    },
+    {
+      "class": "CameraComponentodfaakkkggdggdfg",
+      "name": "CameraComponentodfaakkkggdggdfg",
+      "header": "cmake-build-play/Assets/CameraComponentodfaakkkggdggdfg.h",
+      "source": "cmake-build-play/Assets/CameraComponentodfaakkkggdggdfg.cpp"
+    },
+    {
+      "class": "UIComponentA",
+      "name": "UIComponentA",
+      "header": "cmake-build-play/Assets/UIComponentA.h",
+      "source": "cmake-build-play/Assets/UIComponentA.cpp"
+    },
+    {
+      "class": "bnvvbnvbnbvnvbnvbn",
+      "name": "bnvvbnvbnbvnvbnvbn",
+      "header": "cmake-build-play/Assets/bnvvbnvbnbvnvbnvbn.h",
+      "source": "cmake-build-play/Assets/bnvvbnvbnbvnvbnvbn.cpp"
+    },
+    {
+      "class": "DoorLogic",
+      "name": "DoorLogic",
+      "header": "cmake-build-play/Assets/DoorLogic.h",
+      "source": "cmake-build-play/Assets/DoorLogic.cpp"
+    }
+  ]
+}

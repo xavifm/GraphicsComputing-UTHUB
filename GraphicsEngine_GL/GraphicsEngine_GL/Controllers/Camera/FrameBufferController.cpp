@@ -1,7 +1,8 @@
 #include "FrameBufferController.h"
 
-FrameBufferController::FrameBufferController()
+FrameBufferController::FrameBufferController(int fbo)
 {
+    _fbo = fbo;
 }
 
 FrameBufferController::~FrameBufferController()
@@ -10,6 +11,9 @@ FrameBufferController::~FrameBufferController()
 
 bool FrameBufferController::Init()
 {
+    if (_fbo == 0)
+        return true;
+
     glGenFramebuffers(1, &_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
 
@@ -68,17 +72,22 @@ bool FrameBufferController::Init()
 void FrameBufferController::Bind()
 {
     glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
+    glViewport(0, 0, _width, _height);
 }
 
 void FrameBufferController::Unbind()
 {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, _width, _height);
 }
 
 void FrameBufferController::Resize(int width, int height)
 {
     _width = width;
     _height = height;
+
+    if (_fbo == 0)
+        return;
 
     glBindTexture(GL_TEXTURE_2D, _colorTexture);
     glTexImage2D(
@@ -104,6 +113,9 @@ void FrameBufferController::Resize(int width, int height)
 
 bool FrameBufferController::CleanUp()
 {
+    if (_fbo == 0)
+        return true;
+
     if (_rbo)
         glDeleteRenderbuffers(1, &_rbo);
 

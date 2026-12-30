@@ -54,5 +54,21 @@ void Object::Update(float _deltaTime)
 
 void Object::Destroy()
 {
-    components.clear();
+    while (!components.empty())
+    {
+        Component* component = components.back();
+
+        components.pop_back();
+
+        if (component == nullptr)
+            continue;
+
+        std::cout << "[Object] Destroying component: "
+                  << component->GetTypeName()
+                  << std::endl;
+
+        component->Destroy();
+
+        delete component;
+    }
 }

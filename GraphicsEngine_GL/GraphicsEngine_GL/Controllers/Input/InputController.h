@@ -18,6 +18,7 @@ public:
     bool GetMouseButton(int _key, int _pressMode);
 
     const Vector2D GetMouseMotion() const { return MouseMotion; }
+    const Vector2D GetMousePosition() const { return MousePosition; }
 
 private:
 

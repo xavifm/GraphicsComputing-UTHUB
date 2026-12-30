@@ -1,53 +1,52 @@
 #include <iostream>
 #include "Application.h"
-
-#include "Controllers/Window/WindowController.h"
-#include "Controllers/OpenGL/OpenGLController.h"
-#include "Controllers/Input/InputController.h"
 #include "Controllers/Worlds/WorldController.h"
-#include "Controllers/Camera/CameraController.h"
-#include "Controllers/UI/ImguiController.h"
-#include "Controllers/Camera/FrameBufferController.h"
+#include "Engine/Engine.h"
 
 int main()
 {
-    Application* App = new Application();;
+    Engine* EngineController = new Engine();
 
-    App->AddController(new WindowController());
-    App->AddController(new OpenGLController());
-    App->AddController(new FrameBufferController());
-    App->AddController(new WorldController(dynamic_cast<FrameBufferController*>(App->GetController(2))));
-    App->AddController(new ImguiController(dynamic_cast<WindowController*>(App->GetController(0)), dynamic_cast<FrameBufferController*>(App->GetController(2)), dynamic_cast<WorldController*>(App->GetController(3))));
+#if GE_PLAY_BUILD
+    EngineController->StartApplication(Engine::PLAY_MODE);
+#else
+    EngineController->StartApplication(Engine::EDITOR_MODE);
+#endif
 
-    auto& controllers = App->GetControllers();
-    std::swap(controllers[1], controllers[4]);
-    std::swap(controllers[4], controllers[2]);
+    Application* App = EngineController->GetApplication();
 
-    if (!App->Init())
+    while (true)
     {
-        std::cerr << "[MAIN] Error starting the engine." << std::endl;
-        return -1;
-    }
+        update_status status = App->PreUpdate();
 
-    bool run = true;
-    while (run)
-    {
-        if (App->PreUpdate() == UPDATE_STOP)
+        if (status == UPDATE_STOP ||
+            status == UPDATE_ERROR)
             break;
 
-        update_status status = App->Update();
-        if (status == UPDATE_STOP || status == UPDATE_ERROR)
+        status = App->Update();
+
+        if (status == UPDATE_STOP ||
+            status == UPDATE_ERROR)
             break;
 
-        if (App->PostUpdate() == UPDATE_STOP)
+        status = App->PostUpdate();
+
+        if (status == UPDATE_STOP ||
+            status == UPDATE_ERROR)
             break;
     }
 
     if (!App->CleanUp())
     {
-        std::cerr << "[MAIN] error deleting memory." << std::endl;
+        std::cerr
+            << "[MAIN] Error cleaning up engine."
+            << std::endl;
+
+        delete App;
         return -1;
     }
+
+    delete App;
 
     return 0;
 }

@@ -12,13 +12,20 @@ uniform mat4 u_MVP;
 uniform mat4 model;
 uniform mat3 normalMatrix;
 
+uniform mat4 nodeTransform = mat4(1.0);
+
 void main()
 {
-    FragPos = vec3(model * vec4(aPos, 1.0));
+    vec4 animatedPosition = nodeTransform * vec4(aPos, 1.0);
 
-    Normal = normalize(normalMatrix * aNormal);
+    FragPos = vec3(model * animatedPosition);
+
+    mat3 nodeNormalMatrix =
+        transpose(inverse(mat3(nodeTransform)));
+
+    Normal = normalize(normalMatrix * nodeNormalMatrix * aNormal);
 
     TexCoords = aTexCoord;
 
-    gl_Position = u_MVP * vec4(aPos, 1.0);
+    gl_Position = u_MVP * animatedPosition;
 }

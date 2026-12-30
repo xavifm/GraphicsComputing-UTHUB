@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include "Component/Component.h"
 
 class Object
@@ -37,6 +38,30 @@ public:
         return component;
     }
 
+    bool RemoveComponent(Component* component)
+    {
+        if (component == nullptr)
+            return false;
+
+        auto it = std::find(
+            components.begin(),
+            components.end(),
+            component
+        );
+
+        if (it == components.end())
+            return false;
+
+        Component* componentToDelete = *it;
+
+        components.erase(it);
+
+        componentToDelete->Destroy();
+        delete componentToDelete;
+
+        return true;
+    }
+
     template <typename T>
     T* GetComponent()
     {
@@ -63,7 +88,7 @@ public:
         if (!std::is_base_of_v<Component, T>)
         {
             std::cout << "T Should hederate from Component!" << std::endl;
-            return nullptr;
+            return {};
         }
 
         std::vector<T*> result;
@@ -87,7 +112,9 @@ public:
 
     virtual void Destroy();
 
+protected:
+    std::vector<Component*> components;
+
 private:
     std::string name;
-    std::vector<Component*> components;
 };

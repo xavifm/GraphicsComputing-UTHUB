@@ -6,14 +6,18 @@
 #include <string>
 
 #include "Model.h"
+#include "Component/ComponentRegistry.h"
 #include "Object/Object.h"
 #include "Object/GameObject//GameObject.h"
 #include "Model/Model.h"
 
 
-std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName)
+std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName, WorldController* _worldController, bool _isBackup)
 {
     std::vector<GameObject*> objects;
+
+    if (_isBackup)
+        _fileName.append(BACKUP_EXTENSION);
 
     std::ifstream file(_fileName);
 
@@ -51,7 +55,7 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName)
             rotation = { 0.0f, 0.0f, 0.0f };
             size     = { 1.0f, 1.0f, 1.0f };
 
-            GameObject* gameObject = new GameObject(position, size);
+            GameObject* gameObject = new GameObject(position, size, _worldController);
 
             while (file >> token)
             {
@@ -92,50 +96,25 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName)
                 }
 
                 // -------------------------------------------------
-                // MODEL COMPONENT
+                // COMPONENT
                 // -------------------------------------------------
 
-                else if (token == "MODEL")
+                else if (token == "COMPONENT")
                 {
-                    Model* model = gameObject->AddComponent<Model>();
+                    std::string componentType;
+                    file >> componentType;
 
-                    Vector3D modelPosition = { 0.0f, 0.0f, 0.0f };
-                    Vector3D modelScale    = { 1.0f, 1.0f, 1.0f };
+                    Component* component = ComponentRegistry::Create(componentType, *gameObject);
 
-                    while (file >> token)
+                    if (component != nullptr)
                     {
-                        if (token == "MODEL_POSITION")
-                        {
-                            file >> modelPosition.x
-                                 >> modelPosition.y
-                                 >> modelPosition.z;
-                        }
+                        component->Load(file);
 
-                        else if (token == "MODEL_SCALE")
+                        if (!file)
                         {
-                            file >> modelScale.x
-                                 >> modelScale.y
-                                 >> modelScale.z;
-                        }
-
-                        else if (token == "MODEL_FILE")
-                        {
-                            file >> model->FileName;
-                        }
-
-                        else if (token == "MODEL_TEXTURE")
-                        {
-                            file >> model->TextureName;
-                        }
-
-                        else if (token == "END_MODEL")
-                        {
-                            break;
+                            std::cout << "Error reading the component: " + componentType;
                         }
                     }
-
-                    //model->SetPosition(modelPosition);
-                    //model->SetScale(modelScale);
                 }
 
                 else if (token == "END_OBJECT")
@@ -157,9 +136,13 @@ std::vector<GameObject*> WorldLoader::GetWorldObjects(std::string _fileName)
 
 bool WorldLoader::SaveWorld(
     std::vector<GameObject*> _objects,
-    std::string _fileName
+    std::string _fileName,
+    bool _isBackup
 )
 {
+    if (_isBackup)
+        _fileName.append(BACKUP_EXTENSION);
+
     std::ofstream file(_fileName);
 
     if (!file.is_open())
@@ -209,43 +192,17 @@ bool WorldLoader::SaveWorld(
                  << gameObject->size.y << " "
                  << gameObject->size.z << "\n";
 
-
             // -----------------------------------------------------
             // COMPONENTS
             // -----------------------------------------------------
 
-            for (Component* component :
-                 gameObject->GetFullComponentsList())
+            for (Component* component : gameObject->GetFullComponentsList())
             {
-                if (component == nullptr)
+                if (!component)
                     continue;
 
-                // MODEL
-                if (Model* model = dynamic_cast<Model*>(component))
-                {
-                    file << "MODEL\n";
-
-                    Vector3D modelPosition = gameObject->position;
-                    Vector3D modelScale    = gameObject->size;
-
-                    file << "MODEL_POSITION "
-                         << modelPosition.x << " "
-                         << modelPosition.y << " "
-                         << modelPosition.z << "\n";
-
-                    file << "MODEL_SCALE "
-                         << modelScale.x << " "
-                         << modelScale.y << " "
-                         << modelScale.z << "\n";
-
-                    file << "MODEL_FILE "
-                         << model->FileName << "\n";
-
-                    file << "MODEL_TEXTURE "
-                         << model->TextureName << "\n";
-
-                    file << "END_MODEL\n";
-                }
+                file << "COMPONENT " << component->GetTypeName() << "\n";
+                component->Save(file);
             }
 
             file << "END_OBJECT\n\n";

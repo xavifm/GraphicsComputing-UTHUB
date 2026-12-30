@@ -156,6 +156,18 @@ struct Vector3D {
     }
 };
 
+inline std::ostream& operator<<(std::ostream& os, const Vector3D& v)
+{
+    os << v.x << " " << v.y << " " << v.z;
+    return os;
+}
+
+inline std::istream& operator>>(std::istream& is, Vector3D& v)
+{
+    is >> v.x >> v.y >> v.z;
+    return is;
+}
+
 struct Quaternion {
     float w, x, y, z;
 
@@ -198,23 +210,76 @@ struct Mat4x4 {
         }
     }
 
+    static Mat4x4 RotateEuler(const Vector3D& rotation)
+    {
+        constexpr float DEG2RAD = 0.017453292519943295f;
+
+        return RotateZ(rotation.z * DEG2RAD) *
+               RotateY(rotation.y * DEG2RAD) *
+               RotateX(rotation.x * DEG2RAD);
+    }
+
+    Vector3D ToEuler() const
+    {
+        constexpr float RAD2DEG = 57.29577951308232f;
+
+        float cy = std::sqrt(
+            m[0][0] * m[0][0] +
+            m[0][1] * m[0][1]
+        );
+
+        float x, y, z;
+
+        y = std::atan2(-m[0][2], cy);
+
+        if (cy > 0.000001f)
+        {
+            x = std::atan2(m[1][2], m[2][2]);
+            z = std::atan2(m[0][1], m[0][0]);
+        }
+        else
+        {
+            x = 0.0f;
+            z = std::atan2(-m[1][0], m[1][1]);
+        }
+
+        return Vector3D(
+            x * RAD2DEG,
+            y * RAD2DEG,
+            z * RAD2DEG
+        );
+    }
+
+    Vector3D TransformDirection(const Vector3D& v) const
+    {
+        return Vector3D(
+            m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z,
+            m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z,
+            m[0][2] * v.x + m[1][2] * v.y + m[2][2] * v.z
+        );
+    }
+
     Mat4x4(float values[4][4]) {
         memcpy(m, values, sizeof(m));
     }
 
     Mat4x4 operator*(const Mat4x4& rhs) const
     {
-        Mat4x4 res;
-        std::memset(res.m, 0, sizeof(res.m));
+        Mat4x4 result;
+        std::memset(result.m, 0, sizeof(result.m));
 
-        for (int c = 0; c < 4; ++c) {
-            for (int r = 0; r < 4; ++r) {
-                for (int k = 0; k < 4; ++k) {
-                    res.m[r][c] += m[r][k] * rhs.m[k][c];
+        for (int c = 0; c < 4; ++c)
+        {
+            for (int r = 0; r < 4; ++r)
+            {
+                for (int k = 0; k < 4; ++k)
+                {
+                    result.m[c][r] += m[k][r] * rhs.m[c][k];
                 }
             }
         }
-        return res;
+
+        return result;
     }
 
     float* operator*(const float vec[4]) const {
@@ -231,9 +296,11 @@ struct Mat4x4 {
     static Mat4x4 Translate(const Vector3D& pos)
     {
         Mat4x4 mat;
+
         mat.m[3][0] = pos.x;
         mat.m[3][1] = pos.y;
         mat.m[3][2] = pos.z;
+
         return mat;
     }
 
@@ -339,6 +406,12 @@ struct Mat4x4 {
 
 };
 
+#if GE_PLAY_BUILD
+#define SCREEN_WIDTH 1920
+#define SCREEN_HEIGHT 1080
+#else
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
+#endif
+
 #define SCREEN_SIZE 1.0f
