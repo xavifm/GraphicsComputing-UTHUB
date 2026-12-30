@@ -8,7 +8,7 @@ GraphicsEngine_GL is a **C++17 3D engine and scene editor** built on OpenGL 3.3 
 
 The editor has two views of the same world. **Scene** gives you a free camera for placing objects. **Game** shows the active game camera with the in-game UI overlaid. Press **Play** to run the simulation and **Stop** to return to the state you were editing.
 
-[Features](#current-features) · [Physics](#physics-in-action) · [New project](#start-an-empty-project) · [First scene](#create-your-first-scene) · [Components](#write-a-c-component) · [Standalone game](#build-a-standalone-game) · [Roadmap](#roadmap)
+[Features](#current-features) · [Physics](#physics-in-action) · [New project](#start-an-empty-project) · [First scene](#create-your-first-scene) · [Components](#write-a-c-component) · [Standalone game](#build-a-standalone-game) · [Roadmap](#roadmap) · [License](#license)
 
 ## Current features
 
@@ -202,3 +202,11 @@ The current renderer uses one shared GLSL program, supports one texture per mode
 - [ ] Load six images into a cubemap and let each scene select its environment.
 - [ ] Render the skybox behind opaque geometry in both Scene and Game. Apply camera rotation without translation so the horizon stays distant as the camera moves.
 - [ ] Save the selection with the scene, include the cubemap in Play builds and retain the solid background when no skybox is assigned.
+
+## License
+
+The original GraphicsEngine_GL source code, documentation and media are licensed under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/).
+
+You may share and adapt this work for **noncommercial purposes**. When sharing it, credit [xavifm](https://github.com/xavifm) and [GraphicsEngine_GL](https://github.com/xavifm/GraphicsComputing-UTHUB), link to the license and indicate any changes. For commercial use, contact the rights holder for separate permission.
+
+Third-party libraries, tools, fonts, models and other assets retain their respective licenses. See the [full license text](LICENSE) for the terms that apply to the original project.
